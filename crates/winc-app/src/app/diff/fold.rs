@@ -192,7 +192,7 @@ impl App {
     /// 使所有已打开和之后打开的差异按设置（`diffCollapseUnchanged`）折叠或展开未更改的内容：
     /// 标题栏上的开关和设置是同一项。各标签顶部的行保持在顶部。
     pub(in crate::app) fn apply_diff_collapse(&mut self) {
-        let on = self.config.diff_collapse_unchanged != Some(false);
+        let on = self.config.diff_collapse_unchanged == Some(true);
         self.finish_diff_fold(true);
         self.editor.diff_collapse = on;
         for doc in &mut self.editor.documents {

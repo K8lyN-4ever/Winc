@@ -117,7 +117,7 @@ impl Default for Editor {
             align_columns: true,
             tab_width: 4,
             diff_unified: false,
-            diff_collapse: true,
+            diff_collapse: false,
             bookmarks: BookmarkMap::new(),
             folds: FoldMap::new(),
             preview_defaults: [PreviewMode::Source; PreviewKind::ALL.len()],

@@ -34,7 +34,7 @@ impl App {
             Setting::Outline => self.config.outline != Some(false),
             Setting::LineNumbers => self.line_numbers_shown(),
             Setting::DiffInline => self.config.diff_inline == Some(true),
-            Setting::DiffCollapse => self.config.diff_collapse_unchanged != Some(false),
+            Setting::DiffCollapse => self.config.diff_collapse_unchanged == Some(true),
             Setting::StatusBar => self.config.status_bar != Some(false),
             Setting::FullTabNames => self.config.full_tab_names != Some(false),
             Setting::CloseTabOnDoubleClick => self.close_tab_on_double_click(),
