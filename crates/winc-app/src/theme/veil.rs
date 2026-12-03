@@ -31,6 +31,7 @@ pub(super) const VEIL_NIGHT_TOKENS: Tokens = Tokens {
     warning: hex(0xF1C97B),
     git: [hex(0x90BCF6), hex(0x66D0A8), hex(0xF7A494), hex(0xE4A2EA)],
     tinted_tab: true,
+    namespace: None,
     syntax: [
         hex(0xF4F5F8),
         hex(0xF5C5A1),
@@ -81,6 +82,7 @@ pub(super) const VEIL_UMBER_TOKENS: Tokens = Tokens {
     warning: hex(0xF2C96D),
     git: [hex(0x92BDEF), hex(0x8FCB8A), hex(0xF5A691), hex(0xE2A6DA)],
     tinted_tab: true,
+    namespace: None,
     syntax: [
         hex(0xF8F5EF),
         hex(0xF6C4A6),
@@ -131,6 +133,7 @@ pub(super) const VEIL_SNOW_TOKENS: Tokens = Tokens {
     warning: hex(0x5E3D00),
     git: [hex(0x194DA8), hex(0x0F5D3E), hex(0x942D19), hex(0x84288F)],
     tinted_tab: true,
+    namespace: None,
     syntax: [
         hex(0x14171C),
         hex(0x70310A),
@@ -181,6 +184,7 @@ pub(super) const VEIL_LINEN_TOKENS: Tokens = Tokens {
     warning: hex(0x5E3D00),
     git: [hex(0x225097), hex(0x305C26), hex(0x90321C), hex(0x82317C)],
     tinted_tab: true,
+    namespace: None,
     syntax: [
         hex(0x1C1814),
         hex(0x742D0B),

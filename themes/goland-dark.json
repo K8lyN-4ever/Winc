@@ -1,0 +1,59 @@
+{
+  "name": "GoLand Dark",
+  "base": "ink",
+  "dark": true,
+  "tintedTab": false,
+  "colors": {
+    "frame": "#26282B",
+    "card": "#191A1C",
+    "popup": "#26282B",
+    "text": "#BCBEC4",
+    "textMuted": "#9DA0A8",
+    "textDim": "#6F737A",
+    "accent": "#3574F0",
+    "accentFill": "#3574F0",
+    "selection": "#214283",
+    "error": "#F75464",
+    "warning": "#D6AE58",
+    "gutter": {
+      "normal": "#4B5059",
+      "current": "#A1A3AB"
+    },
+    "git": {
+      "modified": "#70AEFF",
+      "added": "#73BD79",
+      "deleted": "#868A91",
+      "conflict": "#CF84CF"
+    },
+    "syntax": {
+      "text": "#BCBEC4",
+      "keyword": "#CF8E6D",
+      "type": "#CC7832",
+      "string": "#6AAB73",
+      "number": "#2AACB8",
+      "comment": "#7A7E85",
+      "function": "#B09D79",
+      "decorator": "#B3AE60",
+      "property": "#C77DBB",
+      "namespace": "#98A650"
+    },
+    "ansi": {
+      "black": "#000000",
+      "red": "#F0524F",
+      "green": "#5C962C",
+      "yellow": "#A68A0D",
+      "blue": "#3993D4",
+      "magenta": "#A771BF",
+      "cyan": "#00A3A3",
+      "white": "#BBBBBB",
+      "brightBlack": "#595959",
+      "brightRed": "#FF4050",
+      "brightGreen": "#4FC414",
+      "brightYellow": "#E5BF00",
+      "brightBlue": "#1FB0FF",
+      "brightMagenta": "#ED7EED",
+      "brightCyan": "#00E5E5",
+      "brightWhite": "#FFFFFF"
+    }
+  }
+}

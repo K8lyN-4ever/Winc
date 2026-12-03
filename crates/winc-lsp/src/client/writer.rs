@@ -44,11 +44,12 @@ pub(super) fn process(
 ) -> io::Result<()> {
     let uri = file_uri(&root).ok_or_else(|| io::Error::other("Invalid language server root"))?;
     let folder = folder(&root, &uri);
-    let initialize = initialize(&uri, &folder);
     if lock(&shared.state).stopping {
         return Ok(());
     }
     let mut command = command()?;
+    let options = initialization_options(command.get_program());
+    let initialize = initialize(&uri, &folder, options);
     if lock(&shared.state).stopping {
         return Ok(());
     }
@@ -657,13 +658,27 @@ fn folder(root: &Path, uri: &str) -> String {
 }
 
 /// 构造初始化请求，声明客户端支持的位置编码、工作区请求和文档功能。
-pub(super) fn initialize(uri: &str, folder: &str) -> String {
+/// gopls 的 `semanticTokens` 默认关闭，只能通过 `initializationOptions` 打开。
+fn initialization_options(program: &std::ffi::OsStr) -> &'static str {
+    let gopls = Path::new(program)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(|stem| stem.eq_ignore_ascii_case("gopls"));
+    if gopls {
+        r#","initializationOptions":{"semanticTokens":true}"#
+    } else {
+        ""
+    }
+}
+
+pub(super) fn initialize(uri: &str, folder: &str, options: &str) -> String {
     let mut out = format!(
         r#"{{"jsonrpc":"2.0","id":0,"method":"initialize","params":{{"processId":{},"rootUri":"#,
         std::process::id()
     );
     json::string(&mut out, uri);
     let _ = write!(out, r#","workspaceFolders":[{folder}]"#);
+    out.push_str(options);
     out.push_str(concat!(
         r#","capabilities":{"general":{"positionEncodings":["utf-32","utf-16"]},"#,
         r#""workspace":{"workspaceFolders":true,"configuration":true,"applyEdit":true,"workspaceEdit":{"documentChanges":true},"#,

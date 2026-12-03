@@ -36,6 +36,8 @@ pub const KINDS: &[(&str, Option<TokenKind>)] = &[
     ("deleted", Some(TokenKind::Deleted)),
     ("warning", Some(TokenKind::Warning)),
     ("separator", Some(TokenKind::Separator)),
+    // 追加在末尾：已有的编译产物按这里的下标记录类别，改动前面的顺序会让旧产物错位。
+    ("namespace", Some(TokenKind::Namespace)),
 ];
 /// 普通文本。
 pub const TEXT: u8 = 0;

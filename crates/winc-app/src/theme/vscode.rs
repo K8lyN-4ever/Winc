@@ -214,8 +214,8 @@ const SCOPES: [&[&str]; 8] = [
     ],
 ];
 
-fn syntax(layers: &mut Layers) -> [Option<Color>; 9] {
-    let mut colors = [None; 9];
+fn syntax(layers: &mut Layers) -> [Option<Color>; 10] {
+    let mut colors = [None; 10];
     let mut priority = [usize::MAX; 8];
     for rule in &layers.rules {
         let settings = rule.get("settings");

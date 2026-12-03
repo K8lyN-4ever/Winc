@@ -28,6 +28,7 @@ pub(super) const DARK_TOKENS: Tokens = Tokens {
     warning: hex(0xF2C55C),
     git: [hex(0x6C9FE8), hex(0x73BD79), hex(0x868A91), hex(0xE06C75)],
     tinted_tab: true,
+    namespace: None,
     syntax: [
         hex(0xBCBEC4),
         hex(0xCF8E6D),
@@ -81,6 +82,7 @@ pub(super) const LIGHT_TOKENS: Tokens = Tokens {
     warning: hex(0xC27D04),
     git: [hex(0x3A6FD8), hex(0x3E8F48), hex(0x8C8F99), hex(0xD5441B)],
     tinted_tab: true,
+    namespace: None,
     syntax: [
         hex(0x080808),
         hex(0x0033B3),
@@ -143,6 +145,7 @@ pub(super) const EMBER_TOKENS: Tokens = Tokens {
     warning: hex(0xBBB529),
     git: [hex(0x6897BB), hex(0x629755), hex(0x6C6C6C), hex(0xD5756C)],
     tinted_tab: true,
+    namespace: None,
     syntax: [
         hex(0xA9B7C6),
         hex(0xCC7832),
@@ -207,6 +210,7 @@ pub(super) const MIDNIGHT_TOKENS: Tokens = Tokens {
     warning: hex(0xCCA700),
     git: [hex(0x4F9FD6), hex(0x73C991), hex(0xE5534B), hex(0xE4676B)],
     tinted_tab: false,
+    namespace: None,
     syntax: [
         hex(0xCCCCCC),
         hex(0x569CD6),
@@ -259,6 +263,7 @@ pub(super) const PAPER_TOKENS: Tokens = Tokens {
     warning: hex(0xBF8803),
     git: [hex(0x1F7ACC), hex(0x388A34), hex(0xD1402E), hex(0xAD0707)],
     tinted_tab: false,
+    namespace: None,
     syntax: [
         hex(0x1F1F1F),
         hex(0x0000FF),
@@ -312,6 +317,7 @@ pub(super) const VERMILION_TOKENS: Tokens = Tokens {
     warning: hex(0x9A6700),
     git: [hex(0x0969DA), hex(0x1A7F37), hex(0xCF222E), hex(0xBC4C00)],
     tinted_tab: false,
+    namespace: None,
     syntax: [
         hex(0x1F2328),
         hex(0xC11F2A),
@@ -365,6 +371,7 @@ pub(super) const DUSK_TOKENS: Tokens = Tokens {
     warning: hex(0xE5C07B),
     git: [hex(0x61AFEF), hex(0x98C379), hex(0xE06C75), hex(0xD19A66)],
     tinted_tab: false,
+    namespace: None,
     syntax: [
         hex(0xABB2BF),
         hex(0xC678DD),
@@ -418,6 +425,7 @@ pub(super) const MIST_TOKENS: Tokens = Tokens {
     warning: hex(0xC18401),
     git: [hex(0x4078F2), hex(0x50A14F), hex(0xE45649), hex(0xC18401)],
     tinted_tab: false,
+    namespace: None,
     syntax: [
         hex(0x383A42),
         hex(0xA325A1),

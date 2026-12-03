@@ -154,7 +154,7 @@ fn apply_colors(tokens: &mut Tokens, value: &Json, problems: &mut Vec<String>) {
         match key.as_str() {
             "gutter" => apply_group(&mut tokens.gutter, GUTTER_KEYS, value, &path, problems),
             "git" => apply_group(&mut tokens.git, GIT_KEYS, value, &path, problems),
-            "syntax" => apply_group(&mut tokens.syntax, SYNTAX_KEYS, value, &path, problems),
+            "syntax" => apply_syntax(tokens, value, &path, problems),
             "ansi" => apply_group(&mut tokens.ansi, ANSI_KEYS, value, &path, problems),
             key => match color_mut(tokens, key) {
                 Some(target) => apply_color(target, value, &path, problems),
@@ -205,12 +205,22 @@ pub(super) fn theme_file(name: &str, base: &str, tokens: &Tokens) -> String {
             format!("    \"{key}\": {}", hex(color))
         })
         .collect();
-    let groups: [(&str, &[&str], &[Color]); 4] = [
+    let groups: [(&str, &[&str], &[Color]); 3] = [
         ("gutter", &GUTTER_KEYS, &tokens.gutter),
         ("git", &GIT_KEYS, &tokens.git),
-        ("syntax", &SYNTAX_KEYS, &tokens.syntax),
         ("ansi", &ANSI_KEYS, &tokens.ansi),
     ];
+    let namespace = tokens.namespace.unwrap_or(tokens.syntax[6]);
+    colors.push(format!(
+        "    \"syntax\": {{\n{},\n      \"namespace\": {}\n    }}",
+        SYNTAX_KEYS
+            .iter()
+            .zip(tokens.syntax.iter())
+            .map(|(key, &color)| format!("      \"{key}\": {}", hex(color)))
+            .collect::<Vec<_>>()
+            .join(",\n"),
+        hex(namespace)
+    ));
     for (key, keys, values) in groups {
         colors.push(format!("    \"{key}\": {}", group(keys, values)));
     }
@@ -225,6 +235,26 @@ pub(super) fn theme_file(name: &str, base: &str, tokens: &Tokens) -> String {
         "}\n".to_owned(),
     ];
     lines.join("\n")
+}
+
+/// 应用 `colors.syntax`：九种固定槽位，外加可选的 `namespace`；没写时跟随函数色。
+fn apply_syntax(tokens: &mut Tokens, value: &Json, path: &str, problems: &mut Vec<String>) {
+    let Some(fields) = value.as_object() else {
+        problems.push(t!("config-not-object", name = path));
+        return;
+    };
+    for (key, value) in fields {
+        let key_path = format!("{path}.{key}");
+        if key == "namespace" {
+            let mut color = tokens.namespace.unwrap_or(tokens.syntax[6]);
+            apply_color(&mut color, value, &key_path, problems);
+            tokens.namespace = Some(color);
+        } else if let Some(index) = SYNTAX_KEYS.iter().position(|&name| name == key) {
+            apply_color(&mut tokens.syntax[index], value, &key_path, problems);
+        } else {
+            problems.push(t!("config-unknown-key", key = key_path));
+        }
+    }
 }
 
 fn apply_group<const N: usize>(

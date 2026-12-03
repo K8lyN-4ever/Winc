@@ -70,6 +70,10 @@ pub enum TokenKind {
     Decorator,
     /// 配置文件中的键、样式表中的属性名。
     Property,
+    /// 命名空间、模块名或包名：`pkg.Name` 里前面的 `pkg`。
+    ///
+    /// 词法分析认不出来，由语言服务器的语义标记给出（gopls 的 `namespace`）。
+    Namespace,
     /// 变量引用（`$name`、`%VAR%`），以及符号（Ruby、Elixir 的 `:name`）。
     Variable,
     /// 标记语言的标签名、样式表选择器中的元素名。

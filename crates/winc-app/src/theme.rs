@@ -192,6 +192,8 @@ pub struct Palette {
     pub syntax_decorator: Color,
     /// 配置文件中的键、样式表中的属性名。
     pub syntax_property: Color,
+    /// 包名、模块名（`pkg.Name` 里前面的 `pkg`）；主题没写时与函数名同色。
+    pub syntax_namespace: Color,
 
     /// 终端的 16 色（黑、红、绿、黄、蓝、品红、青、白，再是各自的亮色）。
     pub ansi: [Color; 16],
@@ -347,6 +349,8 @@ struct Tokens {
     /// 浅色主题的语法色按色相压暗：在卡片底色上对比度至少 6:1，注释至少 4.5:1，否则细笔画
     /// 的彩色字在白底上显得发虚。
     syntax: [Color; 9],
+    /// 包名、模块名的颜色；`None` 时用函数名的颜色。
+    namespace: Option<Color>,
     /// 终端的 16 色（黑、红、绿、黄、蓝、品红、青、白，再是各自的亮色），与所在主题的语法色
     /// 同一色系。
     ///
@@ -491,6 +495,10 @@ impl Palette {
             syntax_function: t.syntax[6],
             syntax_decorator: t.syntax[7],
             syntax_property: t.syntax[8],
+            syntax_namespace: match t.namespace {
+                Some(color) => color,
+                None => t.syntax[6],
+            },
             ansi: t.ansi,
         }
     }
@@ -555,6 +563,7 @@ impl Palette {
             TokenKind::Function => self.syntax_function,
             TokenKind::Decorator => self.syntax_decorator,
             TokenKind::Property => self.syntax_property,
+            TokenKind::Namespace => self.syntax_namespace,
             // 以下类别还没有单独的主题色，借用词法上最接近的一类。
             TokenKind::Variable => self.syntax_property,
             TokenKind::Type => self.syntax_builtin,

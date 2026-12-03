@@ -564,6 +564,10 @@ fn decode(
         };
         let line_start = rope.line_to_char(line);
         let (start, end) = (start - line_start, end - line_start);
+        // 导入路径里的包名会被标成命名空间，但那里是字符串字面量，保持字符串着色。
+        if kind == TokenKind::Namespace && quoted(rope, line_start, start, end) {
+            continue;
+        }
         if start < end
             && !out
                 .last()
@@ -595,9 +599,8 @@ fn decode(
 fn token_kind(name: &str) -> Option<TokenKind> {
     use TokenKind as K;
     Some(match name {
-        "namespace" | "type" | "class" | "enum" | "interface" | "struct" | "typeParameter" => {
-            K::Type
-        }
+        "namespace" => K::Namespace,
+        "type" | "class" | "enum" | "interface" | "struct" | "typeParameter" => K::Type,
         "parameter" | "variable" => K::Variable,
         "property" | "event" => K::Property,
         "enumMember" => K::Builtin,
@@ -610,6 +613,18 @@ fn token_kind(name: &str) -> Option<TokenKind> {
         "decorator" => K::Decorator,
         _ => return None,
     })
+}
+
+/// 语义标记是否整段落在引号里。
+///
+/// 导入路径里的包名会被服务端标成命名空间，但那一段是字符串字面量，应当保持字符串着色。
+fn quoted(rope: &Rope, line_start: usize, start: usize, end: usize) -> bool {
+    let is_quote = |c: Option<char>| matches!(c, Some('"' | '`'));
+    is_quote(
+        start
+            .checked_sub(1)
+            .and_then(|i| rope.get_char(line_start + i)),
+    ) && is_quote(rope.get_char(line_start + end))
 }
 
 /// 把一行中与显示范围 `from..from + len`（字符，相对行首）相交的标记叠加到词法结果上。
@@ -919,5 +934,45 @@ fn range_cache_drops_raw_data_while_full_delta_base_applies_edits() {
             true,
         )
         .is_none()
+    );
+}
+
+/// 导入路径里的包名被标成命名空间时，仍然按字符串着色，不跟着代码里的包名变黄。
+#[cfg(test)]
+#[test]
+fn namespace_inside_quotes_keeps_the_string_color() {
+    let options = SemanticOptions {
+        types: vec!["namespace".into()],
+        modifiers: vec![],
+        full: true,
+        delta: false,
+        range: true,
+    };
+    let rope = Rope::from_str("import (\n\t\"fmt\"\n\tfmt.Println()\n)\n");
+    let cache = decode(
+        SemanticTokens::Full {
+            id: None,
+            data: vec![
+                1, 2, 3, 0, 0, // "fmt" 里的 fmt
+                1, 1, 3, 0, 0, // fmt.Println 的 fmt
+            ],
+        },
+        None,
+        &options,
+        &rope,
+        PositionEncoding::Utf32,
+        1,
+        false,
+    )
+    .unwrap();
+    assert_eq!(cache.tokens.len(), 1);
+    assert_eq!(cache.tokens[0].line, 2);
+    assert_eq!(
+        cache.tokens[0].token,
+        Token {
+            start: 1,
+            end: 4,
+            kind: TokenKind::Namespace,
+        }
     );
 }
