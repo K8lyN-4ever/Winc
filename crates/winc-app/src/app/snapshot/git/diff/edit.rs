@@ -194,8 +194,9 @@ fn the_inline_layout_can_be_toggled_and_edits_only_new_lines() {
     assert!(inline.panes[RIGHT].text.w > app.layout.editor.w * 0.7);
     paint(&mut app);
 
-    // 跳转仍然正常：第一处改动先显示旧行，其后是新行。
+    // 跳转仍然正常：打开时已在第一处，前进一处再回来；第一处先显示旧行，其后是新行。
     assert!(app.run_action(Action::NextDifference));
+    assert!(app.run_action(Action::PreviousDifference));
     paint(&mut app);
     let doc = app.editor.active().unwrap();
     let diff = doc.diff.as_deref().unwrap();
@@ -286,6 +287,7 @@ fn typing_at_the_read_caret_opens_the_file_and_edits_there() {
     app.git_refresh();
     app.fetch_changes(&main, Target::Open);
     paint(&mut app);
+    // 打开时已停在第一处；下一次跳转进入第二处，只读光标随之放在那里。
     assert!(app.run_action(Action::NextDifference));
     let tabs = app.editor.documents.len();
     let id = app.editor.active().unwrap().id;
@@ -312,7 +314,7 @@ fn typing_at_the_read_caret_opens_the_file_and_edits_there() {
         .iter()
         .find(|d| d.path.as_deref() == Some(&main));
     let text = source.unwrap().text().rope().unwrap().to_string();
-    assert!(text.contains("Xlet value_5 = 500;"), "{text}");
+    assert!(text.contains("Xlet value_51 = 51;"), "{text}");
 
     std::fs::remove_dir_all(&dir).unwrap();
 }

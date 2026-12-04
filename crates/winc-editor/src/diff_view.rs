@@ -38,6 +38,11 @@ const INLINE_LIMIT: usize = 200;
 /// 依据实测：整篇断行约每 20 万行耗时 115 ms，每次编辑都要重新断行，行数更多时输入出现明显延迟。
 pub const WRAP_LINES: usize = 200_000;
 
+/// 扫描整份文字名字的字符数上限：两侧各扫一次，生成的超大文件会拖慢打开差异的第一帧。
+///
+/// 与编辑器给整份文字补足名字时的上限相同。
+const NAMES_MAX_CHARS: usize = 512 * 1024;
+
 /// 差异一侧的逐行追溯取自哪里：仓库 `root` 里的文件 `path`，在提交 `rev` 中的版本；`rev` 为
 /// `None` 时是该侧的文字（工作区中的内容），改过还没提交的行算「未提交」。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,9 +110,13 @@ impl DiffSide {
     /// 返回整份文字里词法认不出的名字，供差异视图补足词法着色；文字改变后重新计算。
     pub fn names(&mut self) -> Option<&NameHints> {
         if self.names_at != self.revision {
-            self.names =
-                winc_syntax::name_hints(self.highlighter.language(), &self.text.to_string())
-                    .map(Arc::new);
+            // 只有 Go 需要这份近似；其他语言的差异整份文字不必再复制一遍。
+            // 很长的文件（生成代码居多）跳过：两侧各扫一次会拖慢打开差异的第一帧。
+            let language = self.highlighter.language();
+            self.names = (language.id == "go" && self.text.len_chars() <= NAMES_MAX_CHARS)
+                .then(|| winc_syntax::name_hints(language, &self.text.to_string()))
+                .flatten()
+                .map(Arc::new);
             self.names_at = self.revision;
         }
         self.names.as_deref()

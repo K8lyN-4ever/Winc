@@ -15,7 +15,7 @@ pub const GENERATED_HEAD_LINES: usize = 8;
 pub enum FileKind {
     /// 测试文件：命名约定如 Go 的 `_test.go`。
     Test,
-    /// 生成文件：命名约定（`*.pb.go`、`zz_generated_*`），或开头的
+    /// 生成文件：命名约定（`*.pb.go`、`zz_generated_*`、`*_gen.go`），或开头的
     /// `// Code generated ... DO NOT EDIT.`。
     Generated,
 }
@@ -94,6 +94,10 @@ fn is_generated(path: &Path, name: &str) -> bool {
     {
         return true;
     }
+    // 生成器常把输出写成 `*_gen.<扩展名>`：`model_gen.go`、`types_gen.ts`、`schema_gen.py`。
+    if name.contains("_gen.") {
+        return true;
+    }
     // 生成代码常集中放在名为 `generated` 的目录里。
     path.components().any(|part| {
         part.as_os_str()
@@ -138,6 +142,18 @@ mod tests {
             kind("/repo/zz_generated.deepcopy.go"),
             Some(FileKind::Generated)
         );
+        // 生成器输出的 `*_gen.<扩展名>`，如 `model_gen.go`。
+        assert_eq!(
+            kind("/repo/internal/data/model_gen.go"),
+            Some(FileKind::Generated)
+        );
+        assert_eq!(
+            kind("/repo/web/api/types_gen.ts"),
+            Some(FileKind::Generated)
+        );
+        // 只是名字里带 `gen` 的普通文件不算。
+        assert_eq!(kind("/repo/internal/hydrogen.go"), None);
+        assert_eq!(kind("/repo/web/general.ts"), None);
         assert_eq!(
             kind("/repo/internal/data/generated/almanax/calendar.go"),
             Some(FileKind::Generated)

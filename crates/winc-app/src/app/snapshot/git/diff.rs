@@ -280,11 +280,9 @@ fn stepping_through_changes_marks_each_one_and_walks_the_files() {
     assert!(title(&app).starts_with("main.rs"));
     assert!(app.diff_steps_files());
 
-    // 打开时不标记。第一次跳转标记第一处；文件已经打开，光标移到它的文档里，键入的字符写入右侧。
-    assert_eq!(focus(&app), None);
-    assert!(app.run_action(Action::NextDifference));
+    // 打开时已停在第一处。下一次跳转进入第二处；文件已经打开，光标移到它的文档里，
+    // 键入的字符写入右侧。
     assert_eq!(focus(&app), Some(0));
-    assert_eq!(caret_line(&app), 5);
     assert!(app.run_action(Action::NextDifference));
     assert_eq!(focus(&app), Some(1));
     assert_eq!(caret_line(&app), 50);
@@ -355,9 +353,10 @@ fn stepping_through_changes_marks_each_one_and_walks_the_files() {
     assert!(title(&app).starts_with("zeta.rs"));
     app.git_preview_changes(&main);
     assert!(title(&app).starts_with("main.rs"));
-    for _ in 0..2 {
-        assert!(app.run_action(Action::NextDifference));
-    }
+    // 直接点开的文件同样从第一处开始算：两次前进到达最后一处并提示，再按一次才切换文件。
+    assert_eq!(focus(&app), Some(0));
+    assert!(app.run_action(Action::NextDifference));
+    assert_eq!(focus(&app), Some(1));
     assert!(app.run_action(Action::NextDifference));
     assert_eq!(
         app.status.message.as_deref(),
@@ -410,15 +409,17 @@ fn diff_navigation_keys_work_with_focus_in_the_commit_list() {
     };
     let title = |app: &App| app.editor.active().unwrap().title.clone().unwrap();
 
-    // 点击列表中的文件后焦点保留在列表：跳到改动、切换文件都生效，焦点不移动。
+    // 点击列表中的文件后焦点保留在列表：打开即停在第一处，前进、后退都生效，焦点不移动。
     app.focus = Focus::CommitList;
-    assert!(app.on_shortcut(f(7, Mods::NONE)));
     assert_eq!(focus(&app), Some(0));
-    assert!(app.on_shortcut(f(5, Mods::ALT)));
+    assert!(app.on_shortcut(f(7, Mods::NONE)));
     assert_eq!(focus(&app), Some(1));
     assert!(app.on_shortcut(f(7, Mods::SHIFT)));
     assert_eq!(focus(&app), Some(0));
+    assert!(app.on_shortcut(f(5, Mods::ALT)));
+    assert_eq!(focus(&app), Some(1));
     assert!(app.on_shortcut(f(5, Mods::ALT | Mods::SHIFT)));
+    assert_eq!(focus(&app), Some(0));
     assert_eq!(app.focus, Focus::CommitList);
     // 切换差异中的文件取 IDEA 方案的键：macOS 上 ⌃⇧→，其他系统上 Shift+Alt+→。
     crate::keymap::install(crate::keymap::Preset::Idea, &Default::default());

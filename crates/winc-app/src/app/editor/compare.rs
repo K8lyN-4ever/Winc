@@ -323,6 +323,8 @@ impl App {
             set_scroll_line(&mut self.editor.documents[index], top);
         }
         self.clamp_scroll();
+        // 打开时停在第一处改动：把它记为当前段，再按一次「下一处」直接进入第二处。
+        self.mark_first_hunk(index);
         self.request_redraw();
         index
     }

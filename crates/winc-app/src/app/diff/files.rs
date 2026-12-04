@@ -44,6 +44,24 @@ impl App {
         }
     }
 
+    /// 差异载入后已经停在第一处改动时，把它记为当前段。
+    ///
+    /// 打开差异时滚动到第一处改动；再按一次「下一处」应直接进入第二处，不必先按一次把第一处
+    /// 重新标一遍。调用方须保证标签 `index` 已经滚动到第一处改动；已经由
+    /// [`App::land_diff_file`] 跳到某一段（切换文件后停在最后一处等）时不覆盖。
+    pub(in crate::app) fn mark_first_hunk(&mut self, index: usize) {
+        let Some(doc) = self.editor.documents.get_mut(index) else {
+            return;
+        };
+        let scroll = doc.scroll_line;
+        if let Some(view) = doc.diff.as_deref_mut()
+            && view.focus.is_none()
+            && !view.hunks.is_empty()
+        {
+            view.focus = Some((0, scroll));
+        }
+    }
+
     /// 返回下一个（`forward`）或上一个文件的文件名；没有更多文件时为 `None`。
     pub(super) fn next_diff_file_name(&self, forward: bool) -> Option<String> {
         if let Some((_, name, _)) = self.next_peek_file(forward) {

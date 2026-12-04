@@ -41,14 +41,12 @@ fn show_changes_opens_a_side_by_side_diff_and_walks_it() {
         let doc = app.editor.active().unwrap();
         doc.diff.as_deref().unwrap().current_hunk(doc.scroll_line)
     };
-    // 打开时位于第一处，没有标记；第一次跳转标记第一处，之后依次向下。
+    // 打开时位于第一处并已标好：按一次「下一处」直接进入第二处，之后依次向下。
     let focus = |app: &App| {
         let view = app.editor.active().unwrap().diff.as_deref().unwrap();
         view.focus.map(|f| f.0)
     };
     assert_eq!(current(&app), Some(0));
-    assert_eq!(focus(&app), None);
-    app.press_diff(DiffTarget::Next);
     assert_eq!(focus(&app), Some(0));
     app.press_diff(DiffTarget::Next);
     assert_eq!(current(&app), Some(1));

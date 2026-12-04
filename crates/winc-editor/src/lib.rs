@@ -446,7 +446,10 @@ impl Editor {
         except: Option<DocumentId>,
     ) -> usize {
         view.set_unified(self.diff_unified);
-        view.set_collapse(self.diff_collapse, 0);
+        // 新建的差异已经按默认折叠排好版：设置与它一致时不必再整份重排。
+        if view.collapses() != self.diff_collapse {
+            view.set_collapse(self.diff_collapse, 0);
+        }
         let index = slot.filter(|&id| Some(id) != except).and_then(|id| {
             self.documents
                 .iter()

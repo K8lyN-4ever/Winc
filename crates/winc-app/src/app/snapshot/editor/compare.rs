@@ -424,3 +424,25 @@ fn copies_are_undone_and_redone_from_the_comparison() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// 比较打开时停在第一处改动：按一次「下一处」直接进入第二处，不必先按一次把第一处标一遍。
+#[test]
+fn a_comparison_opens_on_the_first_change_and_steps_to_the_second() {
+    let dir = sample_folder("compare-step");
+    let left = dir.join("left.txt");
+    let right = dir.join("right.txt");
+    std::fs::write(&left, "一\n二\n三\n四\n五\n六\n").unwrap();
+    std::fs::write(&right, "一\n二改\n三\n四\n五\n六改\n").unwrap();
+    let mut app = app_with(&dir, false);
+    app.compare_files(&left, &right);
+
+    let focus = |app: &App| active_view(app).focus.map(|(hunk, _)| hunk);
+    assert_eq!(active_view(&app).hunks.len(), 2);
+    assert_eq!(focus(&app), Some(0));
+    assert!(app.run_action(Action::NextDifference));
+    assert_eq!(focus(&app), Some(1));
+    assert!(app.run_action(Action::PreviousDifference));
+    assert_eq!(focus(&app), Some(0));
+
+    std::fs::remove_dir_all(dir).unwrap();
+}

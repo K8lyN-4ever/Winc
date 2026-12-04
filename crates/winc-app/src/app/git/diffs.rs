@@ -514,6 +514,9 @@ impl App {
             }
             self.clamp_scroll();
             self.land_diff_file();
+            // 打开或预览时已停在第一处改动：把它当作当前段。再按一次「下一处」就直接进入
+            // 第二处，不必先按一次把第一处重新标一遍。
+            self.mark_first_hunk(index);
             self.sync_index_texts();
             self.request_redraw();
         }
