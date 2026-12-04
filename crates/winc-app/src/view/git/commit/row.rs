@@ -83,6 +83,13 @@ impl RowBox<'_> {
             frame.rect_clipped(shade, RADIUS_ROW, color, list);
         }
     }
+
+    /// 选中行左端的强调色竖条：焦点不在改动列表上时底色较淡，竖条让选中的文件一眼可见。
+    fn select_bar(&self, frame: &mut Frame<'_>, color: Color) {
+        let shade = self.shade;
+        let bar = Rect::new(shade.x + 1.0, shade.y + 3.0, 2.0, (shade.h - 6.0).max(0.0));
+        frame.rect_clipped(bar, 1.0, color, self.cx.list);
+    }
 }
 
 /// 画改动列表里的第 `i` 行，上沿在 `y`（逻辑像素）；记下可点击的位置。
@@ -294,6 +301,9 @@ fn draw_dir_row(
     if let Some(color) = color {
         r.fill(frame, color, retracting);
     }
+    if is_selected {
+        r.select_bar(frame, p.accent);
+    }
     let open = !app.git.commit.dir_collapsed(group, dir);
     chevron(
         app,
@@ -458,6 +468,9 @@ fn draw_file_row(
         .map(|k| crate::view::kind_tint(p, k));
     if let Some(color) = tint {
         r.fill(frame, color, false);
+    }
+    if is_selected {
+        r.select_bar(frame, p.accent);
     }
     r.checkbox(app, frame, file_check, cy, app.git.commit.file_state(entry));
     // 未跟踪的整个目录在 Git 的输出里只有一项，画目录图标。文件图标在图标那一列里居中。

@@ -98,8 +98,8 @@ pub struct Palette {
     pub selected_inactive: Color,
     /// 列表（文件树、搜索结果、改动列表）没有焦点时选中行的底色。
     ///
-    /// 带少量强调色，深度为 `selected` 的一半。若使用中性灰，与悬停的浅灰差别过小，
-    /// 焦点在编辑区时无法分辨选中的是哪一行。
+    /// 带强调色，深度约为 `selected` 的三分之二：焦点在编辑区时仍然一眼看得出选中的是哪一行，
+    /// 又不会和焦点在列表上时的选中混淆。若使用中性灰，与悬停的浅灰差别过小。
     pub selected_unfocused: Color,
     /// 文件树中编辑区当前打开的文件所在行的底色，半透明。
     ///
@@ -445,15 +445,15 @@ impl Palette {
             status_message: t.text,
             hover: ink.alpha(if dark { 0.05 } else { 0.045 }),
             selected: if dark {
-                mix(t.accent_fill, t.card, 0.32)
+                mix(t.accent_fill, t.card, 0.45)
             } else {
-                mix(t.accent_fill, t.card, 0.16)
+                mix(t.accent_fill, t.card, 0.18)
             },
             selected_inactive: mix(ink, t.card, if dark { 0.12 } else { 0.07 }),
             selected_unfocused: if dark {
-                mix(t.accent_fill, t.card, 0.16)
+                mix(t.accent_fill, t.card, 0.3)
             } else {
-                mix(t.accent_fill, t.card, 0.08)
+                mix(t.accent_fill, t.card, 0.12)
             },
             current_file: ink.alpha(if dark { 0.08 } else { 0.07 }),
             // 测试文件用 Git 新增色（绿）、生成文件用警告色（琥珀）：都取自主题，浓度压得比悬停

@@ -612,6 +612,16 @@ fn draw_tree_entry(
     {
         frame.rect_corners(pill.0, pill.1, kind_tint(p, kind), clip);
     }
+    // 选中的行左端加一条强调色竖条：底色在焦点离开文件树时较淡，竖条让选中的文件一眼可见。
+    if selected {
+        let bar = Rect::new(
+            pill.0.x + 1.0,
+            pill.0.y + 3.0,
+            2.0,
+            (pill.0.h - 6.0).max(0.0),
+        );
+        frame.rect_clipped(bar, 1.0, p.accent, clip);
+    }
 
     let indent = row.x + 14.0 + shift;
     let cy = icon_center_y(app, row, app.fonts.ui);

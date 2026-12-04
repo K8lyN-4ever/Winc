@@ -349,6 +349,24 @@ fn stepping_through_changes_marks_each_one_and_walks_the_files() {
     assert_eq!(focus(&app), Some(0));
     assert_eq!(app.editor.documents.len(), tabs);
 
+    // 切换文件以标签现在显示的文件为准，而不是上一次按键记下的文件：先切到 zeta，
+    // 再直接点开 main；从 main 的最后一处继续仍应进入 zeta。
+    assert!(app.run_action(Action::NextDiffFile));
+    assert!(title(&app).starts_with("zeta.rs"));
+    app.git_preview_changes(&main);
+    assert!(title(&app).starts_with("main.rs"));
+    for _ in 0..2 {
+        assert!(app.run_action(Action::NextDifference));
+    }
+    assert!(app.run_action(Action::NextDifference));
+    assert_eq!(
+        app.status.message.as_deref(),
+        Some("已是最后一处更改。再次执行可切换到下一个文件：zeta.rs")
+    );
+    assert!(app.run_action(Action::NextDifference));
+    assert!(title(&app).starts_with("zeta.rs"), "{}", title(&app));
+    assert_eq!(app.editor.documents.len(), tabs);
+
     // 点击差异后不再标记。
     paint(&mut app);
     let parts = app.diff_parts(app.editor.active().unwrap().diff.as_deref().unwrap());

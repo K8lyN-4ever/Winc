@@ -504,6 +504,9 @@ impl App {
             };
             let id = self.editor.documents[index].id;
             self.git.diff_tabs.insert(id, tab);
+            // 内容到达后按标签当前显示的文件更新切换记录：用户可能直接点了另一个文件，
+            // 下一次切换文件应以正在看的文件为基准，而不是上一次按键记下的那个。
+            self.git.stepped = Some((id, self.git.diff_tabs[&id].path.clone()));
             self.relayout();
             // 打开时定位到第一处改动；固定在顶部的行按刚排好的版面计算。
             if let Some(top) = self.diff_hunk_scroll(index, 0) {

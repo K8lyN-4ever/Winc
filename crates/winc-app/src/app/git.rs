@@ -258,7 +258,10 @@ pub(crate) struct GitState {
     diff_tabs: HashMap<DocumentId, DiffTab>,
     /// 「未提交的更改」标签；没有打开时为 `None`。
     pub(crate) combined: Option<combined::CombinedTab>,
-    /// 最近一次切换文件时的（差异标签，切换到的文件）。
+    /// 最近一次切换文件或打开差异时的（差异标签，标签现在显示的文件）。
+    ///
+    /// 用户直接点开另一个文件时由 [`App::poll_git_content`] 更新，切换文件因此以正在看的
+    /// 文件为基准，而不是上一次按键记下的目标。
     stepped: Option<(DocumentId, PathBuf)>,
     /// 最近一次预览请求的序号。
     pub(super) preview_seq: u64,
