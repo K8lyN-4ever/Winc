@@ -500,6 +500,21 @@ fn delta_data(previous: &[u32], mut edits: Vec<winc_lsp::SemanticEdit>) -> Optio
     Some(data)
 }
 
+/// 按修饰符修正主题类别。
+///
+/// 语言内置符号（Go 的 `nil`、`len` 等，服务器标 `defaultLibrary`）用内置色；
+/// 只读标识符（Go 的常量，服务器标 `readonly`）按 GoLand 的 `DEFAULT_CONSTANT`
+/// 落到属性色，和结构体字段同为紫色。
+fn modified(kind: TokenKind, bits: u32, builtin: u32, readonly: u32) -> TokenKind {
+    if bits & builtin != 0 {
+        TokenKind::Builtin
+    } else if bits & readonly != 0 && kind == TokenKind::Variable {
+        TokenKind::Property
+    } else {
+        kind
+    }
+}
+
 /// 将压缩的相对位置解码成行内字符范围，忽略无法映射样式的类别。
 fn decode(
     tokens: SemanticTokens,
@@ -541,9 +556,7 @@ fn decode(
         let Some(mut kind) = kinds.get(*kind as usize).copied().flatten() else {
             continue;
         };
-        if bits & builtin != 0 || (bits & readonly != 0 && kind == TokenKind::Variable) {
-            kind = TokenKind::Builtin;
-        }
+        kind = modified(kind, *bits, builtin, readonly);
         let Some(start) = encoding.offset(
             rope,
             Position {
@@ -685,6 +698,23 @@ fn merge(
     }
     merged.extend(lexer);
     std::mem::swap(tokens, merged);
+}
+
+/// 常量（`readonly`）落到属性色，内置符号（`defaultLibrary`）仍用内置色。
+#[cfg(test)]
+#[test]
+fn readonly_variables_use_the_property_color() {
+    let (builtin, readonly) = (1_u32 << 0, 1_u32 << 1);
+    let kind = |bits| modified(TokenKind::Variable, bits, builtin, readonly);
+    assert_eq!(kind(0), TokenKind::Variable);
+    assert_eq!(kind(readonly), TokenKind::Property);
+    assert_eq!(kind(builtin), TokenKind::Builtin);
+    // Go 的 `nil` 同时带两个修饰符，仍应显示为内置色。
+    assert_eq!(kind(builtin | readonly), TokenKind::Builtin);
+    assert_eq!(
+        modified(TokenKind::Function, readonly, builtin, readonly),
+        TokenKind::Function
+    );
 }
 
 /// 检查连续绘制时复用两个缓冲区，并保留可见范围内的词法颜色。
