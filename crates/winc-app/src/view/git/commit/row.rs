@@ -448,6 +448,17 @@ fn draw_file_row(
             retracting && text_x + view.width > text_clip.right(),
         );
     }
+    // 测试文件和生成文件铺一层很淡的底色，和文件树、标签页一致；选中的行保持选中色，未跟踪的
+    // 整个目录不加。
+    let kind = (!entry.is_dir)
+        .then(|| winc_editor::file_kind(&entry.path))
+        .flatten();
+    let tint = kind
+        .filter(|_| !is_selected)
+        .map(|k| crate::view::kind_tint(p, k));
+    if let Some(color) = tint {
+        r.fill(frame, color, false);
+    }
     r.checkbox(app, frame, file_check, cy, app.git.commit.file_state(entry));
     // 未跟踪的整个目录在 Git 的输出里只有一项，画目录图标。文件图标在图标那一列里居中。
     if entry.is_dir {
@@ -493,6 +504,9 @@ fn draw_file_row(
             solid = crate::view::workspace::panel::over(solid, others::current_fill(app));
         }
         if let Some(color) = shade_color {
+            solid = crate::view::workspace::panel::over(solid, color);
+        }
+        if let Some(color) = tint {
             solid = crate::view::workspace::panel::over(solid, color);
         }
         let edge = Rect::new(name_end - reach, y, reach, COMMIT_ROW);

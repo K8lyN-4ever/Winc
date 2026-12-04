@@ -35,6 +35,8 @@ pub(crate) struct EditorCaches {
     pub(in crate::app) compares: editor::compare::Comparing,
     /// 长行的着色结果，跨帧复用（见 [`crate::view::LineTokens`]）。
     pub(crate) line_tokens: std::cell::RefCell<crate::view::LineTokens>,
+    /// 最近一次扫描的整份文字名字（文档、版本、结果），见 [`App::tint_line_names`]。
+    pub(crate) names: std::cell::RefCell<Vec<NamesCache>>,
     /// 缩略图中各行的小块，跨帧复用（见 [`crate::view::MinimapRows`]）。
     pub(crate) minimap_rows: std::cell::RefCell<crate::view::MinimapRows>,
     /// 最近一次计算的最大横向滚动量及其依据的条件（见 [`App::text_max_scroll_x`]）。
@@ -48,6 +50,16 @@ pub(crate) struct EditorCaches {
     /// 光标旁括号的配对结果缓存。
     pub brace_cache: Option<(BraceKey, Option<(usize, usize)>)>,
 }
+
+/// 整份文字里词法认不出的名字的缓存项：文档、版本和扫描结果。
+pub(crate) type NamesCache = (
+    winc_editor::DocumentId,
+    u64,
+    Option<std::sync::Arc<winc_syntax::NameHints>>,
+);
+
+/// [`NamesCache`] 最多保留的文档数：分割视图同时显示几份 Go 文件时不必每帧重扫。
+pub(crate) const NAMES_CACHE_DOCS: usize = 8;
 
 /// 编辑区顶部的输入条：查找条与跳转条。
 pub(crate) struct InputBars {

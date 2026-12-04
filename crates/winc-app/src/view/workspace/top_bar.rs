@@ -584,6 +584,10 @@ fn draw_tab(
     } else {
         draw_tab_fill(frame, p, tab, active, hovered, view);
     }
+    // 测试文件和生成文件的标签加一层底色，和文件树一致；当前标签的实底上也看得出来。
+    if let Some(kind) = winc_editor::document_kind(doc) {
+        frame.rect_clipped(tab, RADIUS_TAB, kind_tint(p, kind), view);
+    }
 
     // 图标按 `tab_icon_name` 取；日志标签绘制 Git 的图标。
     let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));

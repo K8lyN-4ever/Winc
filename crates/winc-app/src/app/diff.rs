@@ -1268,11 +1268,16 @@ pub(crate) fn diff_parts(area: Rect, view: &DiffView, cell: f32, share: Option<f
     let column = |x: f32, w: f32| Rect::new(x, body.y, w, body.h);
     if view.is_unified() {
         // 单栏：「»」、修改前的行号、修改后的行号、逐行追溯（开着时）、勾选框、加减号（行勾选框与
-        // 之同列）和文字。
+        // 之同列）和文字。新增、删除的文件只有一侧的版本，只留那一侧的号。
         let blamed = view.blamed.contains(&true);
         let arrows = column(editor.x, DIFF_ARROWS);
-        let left_gutter = column(arrows.right(), gutter_w);
-        let right_gutter = column(left_gutter.right(), gutter_w);
+        let (old_w, new_w) = match (view.old.missing, view.new.missing) {
+            (true, false) => (0.0, gutter_w),
+            (false, true) => (gutter_w, 0.0),
+            _ => (gutter_w, gutter_w),
+        };
+        let left_gutter = column(arrows.right(), old_w);
+        let right_gutter = column(left_gutter.right(), new_w);
         let blame = column(
             right_gutter.right(),
             if blamed { DIFF_BLAME_W } else { 0.0 },

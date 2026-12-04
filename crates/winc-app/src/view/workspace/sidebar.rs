@@ -605,6 +605,13 @@ fn draw_tree_entry(
     if let Some(color) = background {
         frame.rect_corners(pill.0, pill.1, color, clip);
     }
+    // 测试文件和生成文件铺一层很淡的底色；选中的行保持选中色，免得两种底色混在一起。
+    if !selected
+        && entry.kind == EntryKind::File
+        && let Some(kind) = winc_editor::file_kind(&entry.path)
+    {
+        frame.rect_corners(pill.0, pill.1, kind_tint(p, kind), clip);
+    }
 
     let indent = row.x + 14.0 + shift;
     let cy = icon_center_y(app, row, app.fonts.ui);

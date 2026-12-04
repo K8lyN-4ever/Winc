@@ -9,8 +9,11 @@ pub use brackets::{BracketPosition, Brackets, Guide, ParseContext, ParsedBracket
 
 pub mod columns;
 mod dfa;
+mod hints;
 mod lang;
 mod lexer;
+
+pub use hints::{NameHints, name_hints, tint_names};
 
 use std::ops::ControlFlow;
 

@@ -13,6 +13,7 @@ pub mod backup;
 pub mod diff_view;
 mod document;
 mod editing;
+mod file_kind;
 pub mod git;
 pub mod hex;
 mod navigation;
@@ -46,6 +47,9 @@ pub use editing::long_lines::LineSpan;
 pub use editing::modal::ModalPattern;
 pub use editing::search::{MAX_MATCHES, Search, TextSearch};
 pub use editing::{paste, scopes};
+pub use file_kind::{
+    FileKind, GENERATED_HEAD_LINES, document_kind, file_kind, head_says_generated,
+};
 pub use navigation::bookmarks::{BookmarkMap, Bookmarks};
 pub use navigation::{bookmarks, definition, goto, keypath, links, symbols, usages};
 pub use tools::{ai, format, host, http, latex, remote_env, shell, wsl};

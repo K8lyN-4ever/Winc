@@ -351,9 +351,12 @@ fn draw_header(
     // 提交视图中文件的差异：最右端是「合并差异视图」开关，打开后换成「未提交的更改」。
     let combined = app.diff_combinable().then_some(DiffTarget::Combined);
     let combined_on = app.config.git_combined_diff == Some(true);
+    // 新增、删除的文件只有一侧有内容，固定整份显示，不给布局切换。
+    let layout = (!view.missing_side()).then_some(DiffTarget::Layout);
     let targets = combined
         .into_iter()
-        .chain([DiffTarget::Layout, DiffTarget::Collapse])
+        .chain(layout)
+        .chain([DiffTarget::Collapse])
         .chain(files)
         .chain([DiffTarget::Next, DiffTarget::Previous])
         .chain(open);
@@ -969,6 +972,10 @@ fn draw_body(
                 state.unwrap_or_default(),
                 &mut tokens,
             );
+            // 差异视图不接语言服务器：按整份文字补上包名、变量、函数、类型和常量的颜色。
+            if let Some(names) = text_side.names() {
+                winc_syntax::tint_names(&chars, &mut tokens, names);
+            }
         }
         // 本行各字符之前的格数在首次使用时计算一次，改动的字符、查找结果、选区、光标均按列查表。
         // 本段之外的列限制到本段的两端，绘制宽度为 0。

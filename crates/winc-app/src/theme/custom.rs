@@ -42,7 +42,7 @@ const GUTTER_KEYS: [&str; 2] = ["normal", "current"];
 /// `colors.git` 的键。
 const GIT_KEYS: [&str; 4] = ["modified", "added", "deleted", "conflict"];
 /// `colors.syntax` 的键，顺序同 `Tokens::syntax`。
-const SYNTAX_KEYS: [&str; 9] = [
+const SYNTAX_KEYS: [&str; 11] = [
     "text",
     "keyword",
     "type",
@@ -52,6 +52,8 @@ const SYNTAX_KEYS: [&str; 9] = [
     "function",
     "decorator",
     "property",
+    "functionDeclaration",
+    "typeReference",
 ];
 /// `colors.ansi` 的键，顺序同 `Tokens::ansi`。
 pub(super) const ANSI_KEYS: [&str; 16] = [
@@ -237,7 +239,7 @@ pub(super) fn theme_file(name: &str, base: &str, tokens: &Tokens) -> String {
     lines.join("\n")
 }
 
-/// 应用 `colors.syntax`：九种固定槽位，外加可选的 `namespace`；没写时跟随函数色。
+/// 应用 `colors.syntax`：十一种固定槽位，外加可选的 `namespace`；没写时跟随函数色。
 fn apply_syntax(tokens: &mut Tokens, value: &Json, path: &str, problems: &mut Vec<String>) {
     let Some(fields) = value.as_object() else {
         problems.push(t!("config-not-object", name = path));

@@ -579,6 +579,10 @@ fn draw_other_file(
         let fixed = entry.conflicted();
         let selected = (app.git.commit.other_selected.as_ref())
             .is_some_and(|(r, path)| r == root && *path == entry.path);
+        // 测试文件和生成文件的底色，与文件树、当前仓库的列表一致；整个未跟踪目录不算。
+        let kind = (!entry.is_dir)
+            .then(|| winc_editor::file_kind(&entry.path))
+            .flatten();
         Some((
             name,
             dir.unwrap_or_default(),
@@ -587,9 +591,10 @@ fn draw_other_file(
             entry.is_dir,
             fixed,
             selected,
+            kind,
         ))
     };
-    let Some((name, dir, change, stats, is_dir, fixed, selected)) =
+    let Some((name, dir, change, stats, is_dir, fixed, selected, kind)) =
         app.other_status(repo, read).flatten()
     else {
         return;
@@ -605,6 +610,13 @@ fn draw_other_file(
     let focused = app.focus == Focus::CommitList;
     let shade_color = row_color(p, selected, focused, hovered);
     if let Some(color) = shade_color {
+        let shade = Rect::new(band.x, band.y + 1.0, band.w, band.h - 2.0);
+        frame.rect_clipped(shade, RADIUS_ROW, color, list);
+    }
+    if let Some(color) = kind
+        .filter(|_| !selected)
+        .map(|k| crate::view::kind_tint(p, k))
+    {
         let shade = Rect::new(band.x, band.y + 1.0, band.w, band.h - 2.0);
         frame.rect_clipped(shade, RADIUS_ROW, color, list);
     }

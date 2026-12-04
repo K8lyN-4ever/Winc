@@ -48,7 +48,7 @@ pub(in crate::view) fn tint(p: &Palette, conflict: &Conflict, line: usize) -> Op
     match part_of(conflict, line)? {
         Part::Ours => Some(p.diff_modified.line),
         Part::Theirs => Some(p.diff_added.line),
-        Part::Base => Some(p.diff_deleted.line),
+        Part::Base => Some(p.diff_base.line),
         Part::Marker => None,
     }
 }
@@ -82,7 +82,7 @@ pub(in crate::view) fn draw_marker(
             side(t!("git-merge-side-current"), &conflict.ours_label),
         )
     } else if Some(line) == conflict.base {
-        (p.diff_deleted.word, t!("git-merge-side-base").to_owned())
+        (p.diff_base.word, t!("git-merge-side-base").to_owned())
     } else if line == conflict.middle {
         (
             p.diff_added.word,
@@ -285,7 +285,7 @@ pub(in crate::view) fn merged_shade(p: &Palette, segment: &AlignSegment) -> Diff
     if segment.side.is_empty() {
         p.diff_added
     } else if segment.file.is_empty() {
-        p.diff_deleted
+        p.diff_base
     } else {
         p.diff_modified
     }

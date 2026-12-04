@@ -56,6 +56,10 @@ pub enum TokenKind {
     Builtin,
     /// 按命名习惯识别的类型名（首字母大写的名字）。
     Type,
+    /// 类型声明中的类型名（`type Name ...`）。
+    TypeDeclaration,
+    /// 引用一个已声明的类型（`var x Name`、`Name{}`、方法接收者类型）。
+    TypeReference,
     /// 字符串或字符字面量。
     String,
     /// 字符串中的转义序列（`\n`、`\u{1F600}`），以及标记语言的字符实体（`&amp;`）。
@@ -66,10 +70,16 @@ pub enum TokenKind {
     Comment,
     /// 函数名：后面紧跟 `(` 的标识符。
     Function,
+    /// 函数声明里的函数名或方法名（`func Name(`、`func (r T) Name(`）。
+    FunctionDeclaration,
     /// 装饰器、注解、属性，以及以 `#` 开头的预处理指令。
     Decorator,
     /// 配置文件中的键、样式表中的属性名。
     Property,
+    /// 常量名（`const Name = ...`），以及语义标记标为只读的变量。
+    Constant,
+    /// 结构体字段、对象成员；与变量同为正文色，不单独上色。
+    Field,
     /// 命名空间、模块名或包名：`pkg.Name` 里前面的 `pkg`。
     ///
     /// 词法分析认不出来，由语言服务器的语义标记给出（gopls 的 `namespace`）。

@@ -263,3 +263,12 @@ fn winc_themes_are_comfortable_and_readable() {
         }
     }
 }
+
+/// 局部变量和参数用正文色：GoLand 只把结构体字段、字段访问和常量画成属性色，
+/// 变量和参数不额外上色。以前这里借用了属性色，几乎每个标识符都成了紫色。
+#[test]
+fn variables_and_parameters_use_the_text_color() {
+    for p in [&WINC_NIGHT, &WINC_DAY, &DARK, &LIGHT] {
+        assert_eq!(p.token(winc_syntax::TokenKind::Variable), p.syntax_text);
+    }
+}

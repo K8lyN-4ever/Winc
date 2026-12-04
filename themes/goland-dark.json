@@ -35,7 +35,9 @@
       "function": "#B09D79",
       "decorator": "#B3AE60",
       "property": "#C77DBB",
-      "namespace": "#98A650"
+      "functionDeclaration": "#56A8F5",
+      "typeReference": "#6FAFBD",
+      "namespace": "#AFBF7E"
     },
     "ansi": {
       "black": "#000000",

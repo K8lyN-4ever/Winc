@@ -105,6 +105,10 @@ pub struct Palette {
     ///
     /// 用中性灰，比悬停深：文件名的颜色只表示 Git 状态，带强调色的底色只表示选中。
     pub current_file: Color,
+    /// 文件树和标签页上测试文件的底色，半透明。
+    pub file_test: Color,
+    /// 文件树和标签页上生成文件的底色，半透明。
+    pub file_generated: Color,
     /// 关闭状态的开关底色；开启状态使用 `accent`。
     pub switch_off: Color,
     /// 开关滑块的底色。
@@ -168,6 +172,8 @@ pub struct Palette {
     pub diff_added: DiffShade,
     /// 差异里删掉的一段（只有左侧有行）。
     pub diff_deleted: DiffShade,
+    /// 合并时三栏中公共祖先的一段：中性灰，不随主题的 Git 状态色变红。
+    pub diff_base: DiffShade,
     /// 项目徽章的（底色，字色）；下标是最近列表为每个目录选定的颜色序号（`State::badge_color`）。
     ///
     /// 各色的色相在色环上相隔，十种颜色并列时仍可区分。
@@ -186,12 +192,16 @@ pub struct Palette {
     pub syntax_number: Color,
     /// 注释。
     pub syntax_comment: Color,
-    /// 函数名与函数定义。
+    /// 函数调用（`f(...)`）；主题没写 `functionDeclaration` 时声明也用它。
     pub syntax_function: Color,
+    /// 函数声明里的函数名（`func Name(`），`GoLand` 用蓝色，与函数调用的颜色区分。
+    pub syntax_function_declaration: Color,
     /// 装饰器、注解。
     pub syntax_decorator: Color,
-    /// 配置文件中的键、样式表中的属性名。
+    /// 配置文件中的键、样式表中的属性名、常量。
     pub syntax_property: Color,
+    /// 引用已声明类型时的颜色（`var x Name`、`Name{}`）；`GoLand` 用青色，与内置类型区分。
+    pub syntax_type_reference: Color,
     /// 包名、模块名（`pkg.Name` 里前面的 `pkg`）；主题没写时与函数名同色。
     pub syntax_namespace: Color,
 
@@ -340,15 +350,16 @@ struct Tokens {
     /// Git 状态：修改、新增、删除、冲突。
     ///
     /// 文件名、行号栏标记、差异的底色都从这里来，同一种改动在哪里都是同一个颜色；差异里的删除
-    /// 例外，见 [`DELETED_DARK`]。
+    /// 改用错误红，和 `GoLand` 的差异视图一致。
     git: [Color; 4],
     /// 当前标签是否带强调色；为 `false` 时是凸起的一块灰。
     tinted_tab: bool,
-    /// 语法色：正文、关键字、类型和内建名、字符串、数字、注释、函数、装饰器、属性名。
+    /// 语法色：正文、关键字、类型和内建名、字符串、数字、注释、函数、装饰器、属性名、函数声明、
+    /// 类型引用。
     ///
     /// 浅色主题的语法色按色相压暗：在卡片底色上对比度至少 6:1，注释至少 4.5:1，否则细笔画
     /// 的彩色字在白底上显得发虚。
-    syntax: [Color; 9],
+    syntax: [Color; 11],
     /// 包名、模块名的颜色；`None` 时用函数名的颜色。
     namespace: Option<Color>,
     /// 终端的 16 色（黑、红、绿、黄、蓝、品红、青、白，再是各自的亮色），与所在主题的语法色
@@ -369,15 +380,15 @@ const fn mix(fg: Color, bg: Color, t: f32) -> Color {
     }
 }
 
+/// 深色主题下合并视图公共祖先的颜色：比编辑区底色亮、不带色相的灰。
+const BASE_DARK: Color = palettes::hex(0x9DA1A8);
+/// 浅色主题下合并视图公共祖先的颜色：比编辑区底色暗、不带色相的灰。
+const BASE_LIGHT: Color = palettes::hex(0x70737D);
+
 /// 差异里一种改动的颜色：改动色 `mark` 按四档比例叠在卡片底色上。
 ///
 /// 四档比例依次用于行、行内改动的字、边线和行号栏标记；深色主题叠得浓一些，否则在深色底上
 /// 看不出来。比例取自调参，按两种配色下改动可见程度相当校准。
-/// 深色主题下差异里删除的颜色：比编辑区底色亮、不带色相的灰。
-const DELETED_DARK: Color = palettes::hex(0x9DA1A8);
-/// 浅色主题下差异里删除的颜色：比编辑区底色暗、不带色相的灰。
-const DELETED_LIGHT: Color = palettes::hex(0x70737D);
-
 const fn shade(mark: Color, card: Color, dark: bool) -> DiffShade {
     let t = if dark {
         [0.21, 0.36, 0.46, 0.75]
@@ -445,6 +456,10 @@ impl Palette {
                 mix(t.accent_fill, t.card, 0.08)
             },
             current_file: ink.alpha(if dark { 0.08 } else { 0.07 }),
+            // 测试文件用 Git 新增色（绿）、生成文件用警告色（琥珀）：都取自主题，浓度压得比悬停
+            // 还低，只作提示，不抢 Git 状态色和选中色。
+            file_test: t.git[1].alpha(if dark { 0.24 } else { 0.18 }),
+            file_generated: t.warning.alpha(if dark { 0.2 } else { 0.22 }),
             switch_off: ink.alpha(if dark { 0.16 } else { 0.14 }),
             switch_knob: WHITE,
             separator: ink.alpha(if dark { 0.06 } else { 0.07 }),
@@ -480,12 +495,10 @@ impl Palette {
             git_conflict: t.git[3],
             diff_modified: shade(t.git[0], t.card, dark),
             diff_added: shade(t.git[1], t.card, dark),
-            // 删除用中性灰，不随主题的 Git 状态色变红：红色留给合并冲突。
-            diff_deleted: shade(
-                if dark { DELETED_DARK } else { DELETED_LIGHT },
-                t.card,
-                dark,
-            ),
+            // 删除行用错误红，和 GoLand 的差异视图一致；合并冲突在侧栏另有标记。
+            diff_deleted: shade(t.error, t.card, dark),
+            // 三栏合并的公共祖先保持中性灰，不跟着差异视图变红。
+            diff_base: shade(if dark { BASE_DARK } else { BASE_LIGHT }, t.card, dark),
             syntax_text: t.syntax[0],
             syntax_keyword: t.syntax[1],
             syntax_builtin: t.syntax[2],
@@ -493,8 +506,10 @@ impl Palette {
             syntax_number: t.syntax[4],
             syntax_comment: t.syntax[5],
             syntax_function: t.syntax[6],
+            syntax_function_declaration: t.syntax[9],
             syntax_decorator: t.syntax[7],
             syntax_property: t.syntax[8],
+            syntax_type_reference: t.syntax[10],
             syntax_namespace: match t.namespace {
                 Some(color) => color,
                 None => t.syntax[6],
@@ -561,12 +576,16 @@ impl Palette {
             TokenKind::Number => self.syntax_number,
             TokenKind::Comment => self.syntax_comment,
             TokenKind::Function => self.syntax_function,
+            TokenKind::FunctionDeclaration => self.syntax_function_declaration,
             TokenKind::Decorator => self.syntax_decorator,
-            TokenKind::Property => self.syntax_property,
+            TokenKind::Property | TokenKind::Constant => self.syntax_property,
             TokenKind::Namespace => self.syntax_namespace,
             // 以下类别还没有单独的主题色，借用词法上最接近的一类。
-            TokenKind::Variable => self.syntax_property,
+            // 变量、参数、字段和类型声明用正文色：GoLand 里它们不额外上色，只有常量和类型引用
+            // 有自己的颜色（见 `Constant`、`TypeReference`）。
+            TokenKind::Variable | TokenKind::Field | TokenKind::TypeDeclaration => self.syntax_text,
             TokenKind::Type => self.syntax_builtin,
+            TokenKind::TypeReference => self.syntax_type_reference,
             TokenKind::Escape => self.syntax_number,
             TokenKind::Tag => self.syntax_keyword,
             TokenKind::Attribute => self.syntax_property,

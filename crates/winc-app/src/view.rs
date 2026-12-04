@@ -743,6 +743,16 @@ fn row_color(p: &Palette, selected: bool, focused: bool, hovered: bool) -> Optio
     }
 }
 
+/// 文件类别对应的底色：测试文件偏绿，生成文件偏琥珀。
+///
+/// 文件树和标签页共用，浓度见 [`Palette::file_test`] 和 [`Palette::file_generated`]。
+fn kind_tint(p: &Palette, kind: winc_editor::FileKind) -> Color {
+    match kind {
+        winc_editor::FileKind::Test => p.file_test,
+        winc_editor::FileKind::Generated => p.file_generated,
+    }
+}
+
 /// 绘制文件图标，垂直中心在 `cy`，返回图标右边缘的 x 坐标。
 fn draw_file_icon(
     frame: &mut Frame<'_>,

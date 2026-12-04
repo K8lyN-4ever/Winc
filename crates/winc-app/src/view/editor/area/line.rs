@@ -245,6 +245,9 @@ impl Screen<'_> {
             if !long {
                 *state = next;
             }
+            // 语言服务器返回之前先用整份文字里看得到的声明补色，Go 在打开时就有接近编辑器的配色。
+            self.app
+                .tint_line_names(doc, language, &head[..colored], tokens);
             // 词法单元的位置相对行首，换算为相对 `chars` 的开头。
             if first_col > 0 {
                 tokens.retain_mut(|token| {

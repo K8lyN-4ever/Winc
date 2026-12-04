@@ -298,10 +298,14 @@ impl App {
             })
             .flatten();
         let (doc, revision, encoding) = (pending.doc, pending.revision, pending.encoding);
+        let go = self
+            .editor
+            .document(doc)
+            .is_some_and(|doc| doc.highlighter.language().id == "go");
         let work = move || {
             let delta = matches!(tokens, SemanticTokens::Delta { .. });
             let keep_raw = range.is_none() && options.delta;
-            let cache = decode(
+            let mut cache = decode(
                 tokens,
                 previous.as_deref().map(Vec::as_slice),
                 &options,
@@ -310,6 +314,14 @@ impl App {
                 revision,
                 keep_raw,
             );
+            // 类型引用单独一色是 Go 插件的规则；其它语言仍按普通类型着色。
+            if let Some(cache) = cache.as_mut().filter(|_| !go) {
+                for item in &mut cache.tokens {
+                    if item.token.kind == TokenKind::TypeReference {
+                        item.token.kind = TokenKind::Type;
+                    }
+                }
+            }
             SemanticResult {
                 wake,
                 doc,
@@ -353,8 +365,8 @@ impl App {
             return;
         };
         if let Some(range) = result.range {
+            // 范围结果只对发出请求时的版本文本有效；之后编辑过的文本由全文结果或平移补上。
             if state.source != Some((result.doc, result.revision))
-                || range != state.visible
                 || entry
                     .full
                     .as_ref()
@@ -362,7 +374,11 @@ impl App {
             {
                 return;
             }
-            entry.range = Some(cache);
+            // 视口滚动过的行保留已收到的标记，滚回去时颜色不再重新等待服务器。
+            match &mut entry.range {
+                Some(base) => extend_range(base, cache, range),
+                None => entry.range = Some(cache),
+            }
         } else {
             entry.full = Some(cache);
             entry.range = None;
@@ -503,15 +519,26 @@ fn delta_data(previous: &[u32], mut edits: Vec<winc_lsp::SemanticEdit>) -> Optio
 /// 按修饰符修正主题类别。
 ///
 /// 语言内置符号（Go 的 `nil`、`len` 等，服务器标 `defaultLibrary`）用内置色；
-/// 只读标识符（Go 的常量，服务器标 `readonly`）按 GoLand 的 `DEFAULT_CONSTANT`
-/// 落到属性色，和结构体字段同为紫色。
-fn modified(kind: TokenKind, bits: u32, builtin: u32, readonly: u32) -> TokenKind {
+/// 只读标识符（Go 的常量，服务器标 `readonly`）用 `GoLand` 的 `DEFAULT_CONSTANT`
+/// 落到常量色；带 `definition`/`declaration` 修饰的函数名和类型名分别是声明，其余的函数
+/// 是调用、其余的类型是引用。
+fn modified(
+    kind: TokenKind,
+    bits: u32,
+    builtin: u32,
+    readonly: u32,
+    declaration: u32,
+) -> TokenKind {
     if bits & builtin != 0 {
-        TokenKind::Builtin
-    } else if bits & readonly != 0 && kind == TokenKind::Variable {
-        TokenKind::Property
-    } else {
-        kind
+        return TokenKind::Builtin;
+    }
+    let declared = bits & declaration != 0;
+    match kind {
+        TokenKind::Variable if bits & readonly != 0 => TokenKind::Constant,
+        TokenKind::Function if declared => TokenKind::FunctionDeclaration,
+        TokenKind::Type if declared => TokenKind::TypeDeclaration,
+        TokenKind::Type => TokenKind::TypeReference,
+        other => other,
     }
 }
 
@@ -543,6 +570,7 @@ fn decode(
     };
     let builtin = bit("defaultLibrary");
     let readonly = bit("readonly");
+    let declaration = bit("declaration") | bit("definition");
     let mut line = 0_usize;
     let mut col = 0_usize;
     let mut out: Vec<LineToken> = Vec::with_capacity(raw.len() / 5);
@@ -556,7 +584,7 @@ fn decode(
         let Some(mut kind) = kinds.get(*kind as usize).copied().flatten() else {
             continue;
         };
-        kind = modified(kind, *bits, builtin, readonly);
+        kind = modified(kind, *bits, builtin, readonly, declaration);
         let Some(start) = encoding.offset(
             rope,
             Position {
@@ -664,6 +692,38 @@ fn overlay(
     }
 }
 
+/// 把新的可见范围标记并入已有缓存：视口内的行整段替换，视口外的行保留。
+///
+/// 同一版本里空的范围结果（服务器尚未准备好，或该段没有需要覆盖的词法）不覆盖已有标记，
+/// 滚动回来时颜色不会退掉；版本文本不同时整份替换，旧标记不再适用。
+fn extend_range(base: &mut Cache, fresh: Cache, range: Range<usize>) {
+    if base.revision != fresh.revision {
+        *base = fresh;
+        return;
+    }
+    if fresh.tokens.is_empty() {
+        return;
+    }
+    // 服务器忽略范围时返回整份标记，直接替换比按行拼接更稳。
+    let inside = fresh
+        .tokens
+        .first()
+        .is_none_or(|token| token.line >= range.start)
+        && fresh
+            .tokens
+            .last()
+            .is_none_or(|token| token.line < range.end);
+    if !inside {
+        *base = fresh;
+        return;
+    }
+    let start = base
+        .tokens
+        .partition_point(|token| token.line < range.start);
+    let end = base.tokens.partition_point(|token| token.line < range.end);
+    base.tokens.splice(start..end, fresh.tokens);
+}
+
 /// 线性合并两组有序标记，保留语义范围之间的词法颜色。
 fn merge(
     tokens: &mut Vec<Token>,
@@ -700,21 +760,36 @@ fn merge(
     std::mem::swap(tokens, merged);
 }
 
-/// 常量（`readonly`）落到属性色，内置符号（`defaultLibrary`）仍用内置色。
+/// 常量（`readonly`）落到常量色，内置符号（`defaultLibrary`）仍用内置色，函数与类型按
+/// `definition` 区分声明和调用/引用。
 #[cfg(test)]
 #[test]
-fn readonly_variables_use_the_property_color() {
-    let (builtin, readonly) = (1_u32 << 0, 1_u32 << 1);
-    let kind = |bits| modified(TokenKind::Variable, bits, builtin, readonly);
-    assert_eq!(kind(0), TokenKind::Variable);
-    assert_eq!(kind(readonly), TokenKind::Property);
-    assert_eq!(kind(builtin), TokenKind::Builtin);
-    // Go 的 `nil` 同时带两个修饰符，仍应显示为内置色。
-    assert_eq!(kind(builtin | readonly), TokenKind::Builtin);
+fn semantic_modifiers_pick_the_goland_category() {
+    let (builtin, readonly, definition) = (1_u32 << 0, 1_u32 << 1, 1_u32 << 2);
+    let kind = |kind, bits| modified(kind, bits, builtin, readonly, definition);
+    // 变量、参数：正文色。
+    assert_eq!(kind(TokenKind::Variable, 0), TokenKind::Variable);
+    // 常量：常量色。
+    assert_eq!(kind(TokenKind::Variable, readonly), TokenKind::Constant);
+    // 内置符号优先：Go 的 `nil` 同时带两个修饰符，仍显示为内置色。
+    assert_eq!(kind(TokenKind::Variable, builtin), TokenKind::Builtin);
     assert_eq!(
-        modified(TokenKind::Function, readonly, builtin, readonly),
-        TokenKind::Function
+        kind(TokenKind::Variable, builtin | readonly),
+        TokenKind::Builtin
     );
+    // 函数：带 `definition` 的是声明，否则是调用。
+    assert_eq!(kind(TokenKind::Function, 0), TokenKind::Function);
+    assert_eq!(
+        kind(TokenKind::Function, definition),
+        TokenKind::FunctionDeclaration
+    );
+    // 类型：带 `definition` 的是声明，否则是引用；内置类型仍是内置色。
+    assert_eq!(kind(TokenKind::Type, 0), TokenKind::TypeReference);
+    assert_eq!(
+        kind(TokenKind::Type, definition),
+        TokenKind::TypeDeclaration
+    );
+    assert_eq!(kind(TokenKind::Type, builtin), TokenKind::Builtin);
 }
 
 /// 检查连续绘制时复用两个缓冲区，并保留可见范围内的词法颜色。
@@ -965,6 +1040,46 @@ fn range_cache_drops_raw_data_while_full_delta_base_applies_edits() {
         )
         .is_none()
     );
+}
+
+/// 范围结果按行并入已有缓存：滚动过的行保留，空结果不覆盖，版本变化时整份替换。
+#[cfg(test)]
+#[test]
+fn ranges_accumulate_across_scrolling() {
+    let cache = |revision: u64, tokens: Vec<(usize, usize, usize, TokenKind)>| Cache {
+        revision,
+        lines: 3,
+        result_id: None,
+        raw: None,
+        tokens: tokens
+            .into_iter()
+            .map(|(line, start, end, kind)| LineToken {
+                line,
+                token: Token { start, end, kind },
+            })
+            .collect(),
+    };
+    let mut base = cache(1, vec![(0, 0, 1, TokenKind::Function)]);
+    extend_range(
+        &mut base,
+        cache(1, vec![(1, 0, 3, TokenKind::Variable)]),
+        1..2,
+    );
+    assert_eq!(
+        base.tokens
+            .iter()
+            .map(|token| token.line)
+            .collect::<Vec<_>>(),
+        [0, 1]
+    );
+    // 同一版本的空范围结果不清掉已收到的标记。
+    extend_range(&mut base, cache(1, Vec::new()), 0..1);
+    assert_eq!(base.tokens.len(), 2);
+    // 版本变化时旧标记不再适用，整份替换。
+    extend_range(&mut base, cache(2, vec![(2, 0, 2, TokenKind::Type)]), 1..2);
+    assert_eq!(base.revision, 2);
+    assert_eq!(base.tokens.len(), 1);
+    assert_eq!(base.tokens[0].line, 2);
 }
 
 /// 导入路径里的包名被标成命名空间时，仍然按字符串着色，不跟着代码里的包名变黄。

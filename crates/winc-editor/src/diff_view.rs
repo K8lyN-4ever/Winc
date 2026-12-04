@@ -13,7 +13,7 @@ use winc_core::Lines;
 use winc_core::diff::{self, LineHunk};
 use winc_core::text::{self, MAX_LINE_CHARS};
 use winc_core::wrap::Breaks;
-use winc_syntax::{Highlighter, Language};
+use winc_syntax::{Highlighter, Language, NameHints};
 
 use crate::document::{STICKY_HIGHLIGHT_BUDGET, rope_starts_quoted};
 use crate::editing::folding::line_breaks;
@@ -73,6 +73,10 @@ pub struct DiffSide {
     sticky_memo: ScopeMemo,
     /// 可折叠代码块的缓存：（文字版本号，Tab 宽度，块）。
     fold_cache: Option<(u64, usize, Arc<[FoldRange]>)>,
+    /// 整份文字里词法认不出的名字（Go 的包名、变量、函数、类型和常量）。
+    names: Option<Arc<NameHints>>,
+    /// 计算 `names` 时的文字版本号。
+    names_at: u64,
 }
 
 impl DiffSide {
@@ -93,7 +97,20 @@ impl DiffSide {
             revision: 0,
             sticky_memo: ScopeMemo::default(),
             fold_cache: None,
+            names: None,
+            names_at: u64::MAX,
         }
+    }
+
+    /// 返回整份文字里词法认不出的名字，供差异视图补足词法着色；文字改变后重新计算。
+    pub fn names(&mut self) -> Option<&NameHints> {
+        if self.names_at != self.revision {
+            self.names =
+                winc_syntax::name_hints(self.highlighter.language(), &self.text.to_string())
+                    .map(Arc::new);
+            self.names_at = self.revision;
+        }
+        self.names.as_deref()
     }
 
     /// 设置该侧对应的文件在该版本中是否不存在（见 [`DiffSide::missing`]）。
@@ -423,6 +440,8 @@ impl DiffView {
     ///
     /// 长段未改动的内容默认折叠。
     pub fn new(old: DiffSide, new: DiffSide) -> DiffView {
+        // 文件尚未添加或已删除时只有一侧有内容：像 GoLand 一样整份显示，不做左右对比。
+        let unified = old.missing || new.missing;
         let Compared {
             hunks,
             inline,
@@ -441,7 +460,7 @@ impl DiffView {
             knots: Arc::from([]),
             hunk_knots: Vec::new(),
             collapse: true,
-            unified: false,
+            unified,
             wrap: None,
             focus: None,
             expanded: Vec::new(),
@@ -781,10 +800,17 @@ impl DiffView {
         self.unified
     }
 
+    /// 是否有一侧的文件不存在（新增、删除）：此时强制整份显示，不提供并排对比。
+    pub fn missing_side(&self) -> bool {
+        self.old.missing || self.new.missing
+    }
+
     /// 切换单栏显示与并排显示。
     ///
     /// 滚动位置的换算方式随之改变，调用方负责换算滚动位置。
     pub fn set_unified(&mut self, on: bool) {
+        // 只有一侧有内容时并排没有意义：设置里的单栏开关关掉也保持整份显示。
+        let on = on || self.missing_side();
         if self.unified != on {
             self.unified = on;
             self.layout();

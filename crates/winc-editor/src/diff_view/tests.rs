@@ -17,6 +17,28 @@ fn numbered(n: usize) -> String {
     (0..n).map(|i| format!("line {i}\n")).collect()
 }
 
+#[test]
+fn a_missing_side_is_shown_in_one_column() {
+    // 新增或删除的文件只有一侧有版本：像 GoLand 一样整份显示，不做左右对比。
+    let language = winc_syntax::detect("a.rs");
+    let added = DiffView::new(
+        DiffSide::new("HEAD", "", None, language).with_missing(true),
+        DiffSide::new("工作区", "fn main() {}\n", None, language),
+    );
+    assert!(added.missing_side());
+    assert!(added.is_unified());
+
+    // 设置里切回并排也不改：没有另一侧可对比。
+    let mut added = added;
+    added.set_unified(false);
+    assert!(added.is_unified());
+
+    // 两侧都在的文件照旧跟随设置，默认并排。
+    let both = view("a\n", "b\n");
+    assert!(!both.missing_side());
+    assert!(!both.is_unified());
+}
+
 fn line(line: usize, hunk: Option<usize>) -> SideRow {
     SideRow::Line {
         line,

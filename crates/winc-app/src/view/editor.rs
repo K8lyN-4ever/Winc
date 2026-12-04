@@ -344,3 +344,6 @@ pub(super) const LONG_TOKENS_MIN: usize = 1_000;
 
 /// [`LineTokens`] 最多缓存的行数（行）：足以容纳编辑区和缩略图同时显示的长行。
 pub(super) const LONG_TOKENS_LINES: usize = 512;
+
+/// 扫描整份 Go 文字里名字的最大长度（字符）：更大的文件交给语言服务器的语义标记。
+pub(super) const NAMES_MAX_CHARS: usize = 512 * 1024;

@@ -3,6 +3,7 @@
 use winc_config::RenderWhitespace;
 
 use super::*;
+use crate::app::editor::NAMES_CACHE_DOCS;
 use crate::view::shaped::{self, SHAPED_RUN};
 
 /// 标出删除位置：在 `(x, y)` 所在的行间分界上绘制一个朝右的小三角，`lit` 为真时尺寸大一号。
@@ -386,6 +387,53 @@ impl App {
         }
         cache.entries.push((key, tokens.clone(), next));
         next
+    }
+
+    /// 用整份文字里扫到的 Go 名字补足词法认不出的标识符：包名、变量、函数、类型和常量。
+    ///
+    /// 语言服务器的语义标记随后覆盖这些颜色；服务器加载或返回较慢时，打开文件就能看到接近
+    /// 编辑器语义着色的结果。扫描按文档版本缓存，滚动和逐行重绘不会重复计算。
+    pub(super) fn tint_line_names(
+        &self,
+        doc: &winc_editor::Document,
+        language: &'static winc_syntax::Language,
+        chars: &[char],
+        tokens: &mut Vec<winc_syntax::Token>,
+    ) {
+        if language.id != "go" {
+            return;
+        }
+        let Some(rope) = doc.text().rope() else {
+            return;
+        };
+        // 超大文件不扫描：整份文字的名字只用于语言服务器到达前的近似，逐字扫描不划算。
+        if rope.len_chars() > NAMES_MAX_CHARS {
+            return;
+        }
+        let mut cache = self.caches.names.borrow_mut();
+        let at = cache
+            .iter()
+            .position(|(id, revision, _)| *id == doc.id && *revision == doc.revision);
+        let at = match at {
+            // 命中时移到末尾，最近使用的文档在缓存满时最后被淘汰。
+            Some(at) => {
+                let entry = cache.remove(at);
+                cache.push(entry);
+                cache.len() - 1
+            }
+            None => {
+                let hints =
+                    winc_syntax::name_hints(language, &rope.to_string()).map(std::sync::Arc::new);
+                if cache.len() >= NAMES_CACHE_DOCS {
+                    cache.remove(0);
+                }
+                cache.push((doc.id, doc.revision, hints));
+                cache.len() - 1
+            }
+        };
+        if let (_, _, Some(hints)) = &cache[at] {
+            winc_syntax::tint_names(chars, tokens, hints);
+        }
     }
 }
 
