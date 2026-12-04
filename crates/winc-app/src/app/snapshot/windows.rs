@@ -441,6 +441,45 @@ fn other_windows_are_remembered_at_quit_and_reopened_at_launch() {
 }
 
 #[test]
+fn windows_closed_one_by_one_are_reopened_at_launch() {
+    let first = search_folder("windows-closed-a");
+    let second = search_folder("windows-closed-b");
+    let state_path = first.with_file_name("windows-closed-state.json");
+    let _ = std::fs::remove_file(&state_path);
+    let template = crate::winc::Template {
+        config_path: None,
+        state_path: Some(state_path.clone()),
+        backup_root: None,
+        themes: Arc::new(Themes::built_in()),
+    };
+    let mut winc = Winc::new(None, Some(template));
+    let a = winc.add_detached(app_with(&first, false));
+    let b = winc.add_detached(app_with(&second, false));
+    let root = |winc: &mut Winc, key| winc.app(key).editor.root().map(Path::to_path_buf);
+    let a_root = root(&mut winc, a).unwrap();
+    let b_root = root(&mut winc, b).unwrap();
+    winc.set_active(b);
+
+    // 常见的退出方式：先关 a（还有 b 时只关这个窗口），再关 b（最后一个窗口，退出应用）。
+    winc.app(a).request_close_window();
+    winc.settle_for_test();
+    winc.app(b).request_close_window();
+    winc.settle_for_test();
+    winc.remember_windows_for_test();
+
+    let others = State::load_from(&state_path).others;
+    assert_eq!(others, [a_root], "逐个关掉的窗口下次也要各开一个窗口");
+    assert!(
+        !others.contains(&b_root),
+        "最后一个窗口是 `State::last`，不算在其他窗口里"
+    );
+
+    let _ = std::fs::remove_dir_all(&first);
+    let _ = std::fs::remove_dir_all(&second);
+    let _ = std::fs::remove_file(&state_path);
+}
+
+#[test]
 fn each_folder_reopens_at_the_window_frame_it_was_closed_with() {
     let first = search_folder("windows-frame-a");
     let second = search_folder("windows-frame-b");
