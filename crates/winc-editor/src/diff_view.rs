@@ -596,6 +596,13 @@ impl DiffView {
         if old.hunks.len() == self.hunks.len() {
             self.expanded = old.expanded.clone();
         }
+        // 后台刷新比较内容不是用户滚动：把正在看的段一并带过来，否则每次刷新都会
+        // 掉回第一段，按键在“第 1 段 → 第 2 段 → 第 1 段”之间打转。
+        if !self.hunks.is_empty()
+            && let Some((hunk, at)) = old.focus
+        {
+            self.focus = Some((hunk.min(self.hunks.len() - 1), at));
+        }
         self.keep_code_folds(old);
         self.layout();
     }

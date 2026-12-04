@@ -1052,6 +1052,26 @@ impl App {
         self.request_redraw();
     }
 
+    /// 后台刷新替换比较内容、重新钳制滚动之后，把当前段的记录位置对回滚动位置。
+    ///
+    /// 刷新本身不是用户滚动。`focus` 里的滚动位置只用来判断用户是否手动滚动过，
+    /// 钳制差了几行就当作焦点失效会让按键掉回第一段。
+    pub(in crate::app) fn repin_diff_focus(&mut self) {
+        let Some(index) = self.editor.active else {
+            return;
+        };
+        let Some(doc) = self.editor.documents.get_mut(index) else {
+            return;
+        };
+        let scroll = doc.scroll_line;
+        if let Some(view) = doc.diff.as_deref_mut()
+            && let Some((hunk, _)) = view.focus
+            && hunk < view.hunks.len()
+        {
+            view.focus = Some((hunk, scroll));
+        }
+    }
+
     /// 把光标放到第 `hunk` 段改动的开头：右侧文件已打开时放在该文档中，否则使用只读光标。
     ///
     /// 不为此打开文件：打开文件会新增标签，连续查看时标签数会不断增加；点击右侧时再打开。

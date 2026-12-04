@@ -461,11 +461,18 @@ impl App {
             let index = match prepared.target {
                 Target::Refresh(id) => {
                     // 替换内容，保留滚动位置。
+                    let note = tab.path.display().to_string();
                     if let Some(index) = self.editor.replace_diff(id, &title, view) {
                         self.git.diff_tabs.insert(id, tab);
                         if self.editor.active == Some(index) {
                             self.clamp_scroll();
+                            self.repin_diff_focus();
                         }
+                        let focus = self.editor.documents[index]
+                            .diff
+                            .as_deref()
+                            .and_then(|v| v.focus);
+                        self.diff_step_note(&format!("refresh {note} focus={focus:?}"));
                     }
                     self.request_redraw();
                     continue;

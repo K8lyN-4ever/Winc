@@ -489,6 +489,13 @@ impl Editor {
         replace_document(doc, fresh);
         doc.scroll_line = scroll;
         doc.scroll_x = scroll_x;
+        // `focus` 里的滚动位置用来判断用户是否手动滚动过；刷新后把它对回恢复的滚动位置，
+        // 免得差一点就认为焦点失效。
+        if let Some(view) = doc.diff.as_deref_mut()
+            && let Some((hunk, _)) = view.focus
+        {
+            view.focus = Some((hunk, scroll));
+        }
         Some(index)
     }
 

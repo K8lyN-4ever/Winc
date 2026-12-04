@@ -703,3 +703,34 @@ fn a_load_in_flight_still_opens_a_new_file() {
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// 后台刷新比较内容会调用 [`Editor::replace_diff`]；刷新不是用户滚动，当前段和滚动位置都要留住。
+#[test]
+fn replacing_a_diff_keeps_the_current_hunk_and_scroll() {
+    let language = winc_syntax::detect("a.rs");
+    let old = "a\nb\nc\nd\ne\nf\ng\nh\n";
+    let new = "A\nb\nc\nd\ne\nf\nG\nh\n";
+    let view = || {
+        diff_view::DiffView::new(
+            diff_view::DiffSide::new("old", old, None, language),
+            diff_view::DiffSide::new("new", new, None, language),
+        )
+    };
+    let mut editor = Editor::default();
+    let index = editor.show_diff("a.rs", view());
+    let id = editor.documents[index].id;
+    assert_eq!(
+        editor.documents[index].diff.as_deref().unwrap().hunks.len(),
+        2
+    );
+    editor.documents[index].diff.as_deref_mut().unwrap().focus = Some((1, 0.0));
+
+    editor.replace_diff(id, "a.rs", view()).unwrap();
+
+    let doc = &editor.documents[index];
+    let view = doc.diff.as_deref().unwrap();
+    assert_eq!(view.focus, Some((1, 0.0)));
+    assert_eq!(doc.scroll_line, 0.0);
+    // 记录的位置与恢复的滚动位置一致，刷新后仍被认作当前段。
+    assert_eq!(view.current_hunk(doc.scroll_line), Some(1));
+}

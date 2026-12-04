@@ -39,6 +39,25 @@ fn a_missing_side_is_shown_in_one_column() {
     assert!(!both.is_unified());
 }
 
+#[test]
+fn a_refresh_keeps_the_hunk_that_was_being_stepped() {
+    // 后台刷新比较内容会重建视图；把正在看的段带过去，否则按键会在第 1、2 段之间打转。
+    let old = "a\nb\nc\nd\ne\nf\ng\nh\n";
+    let new = "A\nb\nc\nd\ne\nf\nG\nh\n";
+    let mut before = view(old, new);
+    assert_eq!(before.hunks.len(), 2);
+    before.focus = Some((1, 0.0));
+
+    let mut after = view(old, new);
+    after.inherit(&before);
+    assert_eq!(after.focus, Some((1, 0.0)));
+
+    // 段数变少时钳到最后一��，也不丢回第一段。
+    let mut shorter = view(old, "A\nb\nc\nd\ne\nf\ng\nh\n");
+    shorter.inherit(&before);
+    assert_eq!(shorter.focus, Some((0, 0.0)));
+}
+
 fn line(line: usize, hunk: Option<usize>) -> SideRow {
     SideRow::Line {
         line,
