@@ -127,12 +127,16 @@ impl App {
         let scroll = doc.scroll_line;
         let len = view.hunks.len();
         let identical = view.is_identical();
-        // 刚跳转、尚未被滚动或点击打断时，焦点记着的就是当前段（末尾几段无法滚到视口顶部，
-        // 只能靠焦点判断）；焦点丢失后按视口顶部反查。
-        let focused = view
-            .focus
-            .filter(|&(hunk, at)| at == scroll && hunk < len)
-            .map(|(hunk, _)| hunk);
+        let path = doc
+            .path
+            .as_deref()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        // 焦点记着上一次跳到的段。滚动位置会因固定行边距、末段的钳制和平滑滚动而有小数
+        // 差异，不能要求它与记住的位置完全相等，否则每次刷新或点击之后都会退回按视口猜测。
+        // 编辑、重新比较改动数变化时焦点才被清掉，此时按视口顶部反查。
+        let focused = view.focus.map(|(hunk, _)| hunk).filter(|&hunk| hunk < len);
+        let shown = view.focus;
         let current = focused.or_else(|| self.hunk_at_view_top(index, scroll));
         let target = match current {
             Some(current) if forward => Some(current + 1).filter(|&hunk| hunk < len),
@@ -144,10 +148,18 @@ impl App {
         match target {
             // 跳转成功，清除上一次「没有更多改动」的提示。
             Some(hunk) => {
+                self.diff_step_note(&format!(
+                    "step forward={forward} doc={path} scroll={scroll} hunks={len} \
+                     focus={shown:?} current={current:?} -> {hunk}"
+                ));
                 self.clear_flash();
                 self.go_to_hunk(hunk);
             }
             None => {
+                self.diff_step_note(&format!(
+                    "step forward={forward} doc={path} scroll={scroll} hunks={len} \
+                     focus={shown:?} current={current:?} -> cross"
+                ));
                 let message = if identical {
                     t!("git-diff-identical-sides")
                 } else if forward {
@@ -158,5 +170,35 @@ impl App {
                 self.cross_diff_file(forward, message);
             }
         }
+    }
+
+    /// 把一次差异导航的判断结果追加到 `%LOCALAPPDATA%\winc\diff-step.log`。
+    ///
+    /// 只在按键时写一行，用于在 GUI 里复现「切不了文件」后直接看现场；写入失败时忽略。
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "本机诊断日志：桌面进程直接写本地文件，不经过远端的 winc_backend::fs"
+    )]
+    pub(in crate::app) fn diff_step_note(&self, line: &str) {
+        use std::io::Write;
+        let base = std::env::var_os("LOCALAPPDATA")
+            .or_else(|| std::env::var_os("XDG_STATE_HOME"))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        let dir = base.join("winc");
+        if std::fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("diff-step.log"))
+        else {
+            return;
+        };
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let _ = writeln!(file, "{at} {line}");
     }
 }

@@ -462,7 +462,9 @@ fn a_deeply_nested_change_still_steps_forward_after_focus_is_lost() {
          \x20               if i > 0 {{\n                    old();\n{body}                }}\n\
          \x20           }}\n        }}\n    }}\n    fn c() {{\n        two();\n    }}\n}}\n"
     );
-    let new = old.replace("old();", "fresh();").replace("two();", "three();");
+    let new = old
+        .replace("old();", "fresh();")
+        .replace("two();", "three();");
     std::fs::write(&left, &old).unwrap();
     std::fs::write(&right, &new).unwrap();
     let mut app = app_with(&dir, false);
