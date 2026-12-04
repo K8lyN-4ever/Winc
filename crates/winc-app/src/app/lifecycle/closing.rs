@@ -431,14 +431,6 @@ impl App {
     /// 关闭而删除），关闭所有标签和目录，隐藏窗口。以后从最近列表打开该目录时，标签和未保存的
     /// 内容都恢复。
     fn close_window_now(&mut self) {
-        // 逐个关窗口是常见的退出方式：记下这个窗口的目录，最后一个窗口关掉退出时一并写进
-        // `State::others`，下次启动再各开一个窗口。最后一个窗口不记：它是 `State::last`。
-        if self.config.restore_folder != Some(false)
-            && self.link.shared.others()
-            && let Some(folder) = self.session_key()
-        {
-            self.link.shared.remember_closed_window(folder);
-        }
         self.vim_persist();
         self.remember_window();
         self.stage_closed_workspace();

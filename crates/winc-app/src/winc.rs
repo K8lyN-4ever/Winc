@@ -213,9 +213,6 @@ pub struct Shared {
     documents: RefCell<Vec<(WindowKey, PathBuf)>>,
     /// 窗口的个数（含关着、等着从程序坞叫回来的窗口）。
     count: Cell<usize>,
-    /// 本次运行中关掉的窗口里开着的目录；退出时和还开着的窗口一起记进 `State::others`，
-    /// 下次启动各开一个窗口。逐个关窗口时也能全部找回来。
-    closed: RefCell<Vec<PathBuf>>,
     requests: RefCell<Vec<Request>>,
     /// 文件树里剪切的各项：剪贴板里还是这些文件时，粘贴到文件树是把它们移过去（之后清掉）。
     ///
@@ -353,22 +350,6 @@ impl Shared {
     /// 是否还有别的窗口。
     pub fn others(&self) -> bool {
         self.count.get() > 1
-    }
-
-    /// 记下窗口关闭时开着的目录，退出时一并记进 `State::others`（见 [`Winc::remember_windows`]）。
-    ///
-    /// 用户常常在退出前逐个关掉窗口，最后一个窗口关掉时才真的退出应用：只靠退出时还开着的
-    /// 窗口会把这些目录弄丢。
-    pub(crate) fn remember_closed_window(&self, folder: PathBuf) {
-        let mut closed = self.closed.borrow_mut();
-        if !closed.contains(&folder) {
-            closed.push(folder);
-        }
-    }
-
-    /// 本次运行中已经关掉的窗口里开着的目录。
-    pub(crate) fn closed_windows(&self) -> Vec<PathBuf> {
-        self.closed.borrow().clone()
     }
 
     /// 记录请求 `request`，由 [`Winc`] 在处理完当前事件后执行。
@@ -1217,33 +1198,19 @@ impl Winc {
     /// 退出时记下其他窗口开着的目录（`State::others`），下次启动时各开一个窗口；当前窗口的是
     /// `State::last`，由它自己记。
     ///
-    /// 本次运行中一个个关掉的窗口也算在内（见 [`Shared::remember_closed_window`]）：用户常常
-    /// 逐个关窗口，最后一下才退出应用。
-    ///
     /// 设置里关掉了「启动时打开上次的目录」时不记。
     fn remember_windows(&mut self) {
         let Some(path) = self.template.as_ref().and_then(|t| t.state_path.clone()) else {
             return;
         };
         let active = self.active_key();
-        let current = |slot: &Slot| Some(slot.key) == active;
         let reopen = (self.windows.iter())
-            .find(|slot| current(slot))
+            .find(|slot| Some(slot.key) == active)
             .is_none_or(|slot| slot.app.config.restore_folder != Some(false));
-        let mut others = Vec::new();
-        if reopen {
-            let active_folder = (self.windows.iter())
-                .find(|slot| current(slot))
-                .and_then(|slot| slot.app.session_key());
-            let open = (self.windows.iter())
-                .filter(|slot| !current(slot))
-                .filter_map(|slot| slot.app.session_key());
-            for folder in open.chain(self.shared.closed_windows()) {
-                if Some(&folder) != active_folder.as_ref() && !others.contains(&folder) {
-                    others.push(folder);
-                }
-            }
-        }
+        let others: Vec<PathBuf> = (self.windows.iter())
+            .filter(|slot| reopen && Some(slot.key) != active)
+            .filter_map(|slot| slot.app.session_key())
+            .collect();
         let (_, result) = State::update(&path, &State::default(), |state| state.others = others);
         if let Err(e) = result {
             eprintln!("winc: 无法记下开着的窗口：{e}");
