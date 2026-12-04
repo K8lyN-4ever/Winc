@@ -290,31 +290,7 @@ fn stepping_through_changes_marks_each_one_and_walks_the_files() {
     assert!(view.editing);
     paint(&mut app);
 
-    // 越过最后一处：第一次提示，文件不变。
-    assert!(app.run_action(Action::NextDifference));
-    assert!(title(&app).starts_with("main.rs"));
-    assert_eq!(
-        app.status.message.as_deref(),
-        Some("已是最后一处更改。再次执行可切换到下一个文件：zeta.rs")
-    );
-    // 滚动后需要重新确认：此次按视口的位置查找改动，不切换文件；遍历各处改动后才再次提示。
-    app.editor.active_mut().unwrap().scroll_line += 1.0;
-    assert!(app.run_action(Action::NextDifference));
-    assert!(title(&app).starts_with("main.rs"));
-    assert_eq!(app.diff.cross, None);
-    for _ in 0..3 {
-        if app.diff.cross.is_none() {
-            assert!(app.run_action(Action::NextDifference));
-        }
-    }
-    assert!(title(&app).starts_with("main.rs"));
-    // 提示消失后同样需要重新确认。
-    let (at, cross) = app.diff.cross.unwrap();
-    app.diff.cross = Some((at - std::time::Duration::from_secs(60), cross));
-    assert!(app.run_action(Action::NextDifference));
-    assert!(title(&app).starts_with("main.rs"));
-
-    // 再按一次进入下一个文件，仍在同一个标签，停在第一处；回到上一个文件时位于其最后一处。
+    // 越过最后一处：直接切换到下一个文件，仍在同一个标签，停在第一处。
     assert!(app.run_action(Action::NextDifference));
     assert!(title(&app).starts_with("zeta.rs"), "{}", title(&app));
     assert_eq!(app.editor.documents.len(), tabs);
@@ -324,17 +300,17 @@ fn stepping_through_changes_marks_each_one_and_walks_the_files() {
     assert!(!view.editing);
     assert_eq!(view.read_caret(), Some((winc_editor::diff_view::RIGHT, 2)));
     paint(&mut app);
-    // 没有更多文件时不提示再按一次。
+    // 没有更多文件时提示已到最后一处，文件不变。
     assert!(app.run_action(Action::NextDifference));
+    assert_eq!(focus(&app), Some(1));
     assert!(app.run_action(Action::NextDifference));
+    assert!(title(&app).starts_with("zeta.rs"), "{}", title(&app));
     assert_eq!(app.status.message.as_deref(), Some("已是最后一处更改"));
-    // 该文件有两处改动：先回到第一处，再提示，第三次回到上一个文件。
+    // 该文件有两处改动：先回到第一处，再按一次回到上一个文件，停在最后一处。
     assert!(app.run_action(Action::PreviousDifference));
     assert_eq!(focus(&app), Some(0));
     assert!(app.run_action(Action::PreviousDifference));
-    assert!(title(&app).starts_with("zeta.rs"));
-    assert!(app.run_action(Action::PreviousDifference));
-    assert!(title(&app).starts_with("main.rs"));
+    assert!(title(&app).starts_with("main.rs"), "{}", title(&app));
     assert_eq!(focus(&app), Some(1));
 
     // `F8` 切换文件时总是从第一处开始；到达末端时提示，位置不变。
@@ -353,15 +329,10 @@ fn stepping_through_changes_marks_each_one_and_walks_the_files() {
     assert!(title(&app).starts_with("zeta.rs"));
     app.git_preview_changes(&main);
     assert!(title(&app).starts_with("main.rs"));
-    // 直接点开的文件同样从第一处开始算：两次前进到达最后一处并提示，再按一次才切换文件。
+    // 直接点开的文件同样从第一处开始算：两次前进到达最后一处，再按一次直接切换文件。
     assert_eq!(focus(&app), Some(0));
     assert!(app.run_action(Action::NextDifference));
     assert_eq!(focus(&app), Some(1));
-    assert!(app.run_action(Action::NextDifference));
-    assert_eq!(
-        app.status.message.as_deref(),
-        Some("已是最后一处更改。再次执行可切换到下一个文件：zeta.rs")
-    );
     assert!(app.run_action(Action::NextDifference));
     assert!(title(&app).starts_with("zeta.rs"), "{}", title(&app));
     assert_eq!(app.editor.documents.len(), tabs);

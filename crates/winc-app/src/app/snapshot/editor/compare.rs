@@ -446,3 +446,42 @@ fn a_comparison_opens_on_the_first_change_and_steps_to_the_second() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// 回归：改动嵌在多层大括号里时，跳转在它上方留出的边距超过三行，按视口第四行找不到它；
+/// 焦点丢失（例如在差异里点过鼠标）后按「下一处」仍应进入下一处，而不是把当前段重新标一遍。
+#[test]
+fn a_deeply_nested_change_still_steps_forward_after_focus_is_lost() {
+    let dir = sample_folder("compare-step-margin");
+    let left = dir.join("left.rs");
+    let right = dir.join("right.rs");
+    let body: String = (0..20)
+        .map(|i| format!("                work{i}();\n"))
+        .collect();
+    let old = format!(
+        "impl App {{\n    fn a() {{\n        if ready {{\n            for i in 0..3 {{\n\
+         \x20               if i > 0 {{\n                    old();\n{body}                }}\n\
+         \x20           }}\n        }}\n    }}\n    fn c() {{\n        two();\n    }}\n}}\n"
+    );
+    let new = old.replace("old();", "fresh();").replace("two();", "three();");
+    std::fs::write(&left, &old).unwrap();
+    std::fs::write(&right, &new).unwrap();
+    let mut app = app_with(&dir, false);
+    app.compare_files(&left, &right);
+
+    let focus = |app: &App| active_view(app).focus.map(|(hunk, _)| hunk);
+    assert_eq!(active_view(&app).hunks.len(), 2);
+    assert_eq!(focus(&app), Some(0));
+    // 第一处改动嵌在多层大括号里，跳转后它仍在视口第四行之下。
+    let index = app.editor.active.unwrap();
+    let pos = active_view(&app).hunk_pos(0);
+    let scroll = app.editor.documents[index].scroll_line;
+    assert!(pos - scroll > 3.0, "边距 {} 应超过三行", pos - scroll);
+    // 焦点丢失时滚动位置不变，此时按「下一处」应直接进入第二处。
+    if let Some(view) = app.editor.documents[index].diff.as_deref_mut() {
+        view.focus = None;
+    }
+    app.jump_difference(true);
+    assert_eq!(focus(&app), Some(1));
+
+    std::fs::remove_dir_all(dir).unwrap();
+}

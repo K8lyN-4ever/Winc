@@ -740,8 +740,6 @@ git-log-diff-hide-files = Hide Files
 git-log-diff-show-files = Show Files
 git-next-file = Switched to the next file: { $name } ({ $index }/{ $total })
 git-previous-file = Switched to the previous file: { $name } ({ $index }/{ $total })
-git-press-again-next-file = This is the last change. Repeat to switch to the next file: { $name }
-git-press-again-previous-file = This is the first change. Repeat to switch to the previous file: { $name }
 git-diff-side-commit-missing = { $commit } · File Doesn’t Exist
 git-diff-side-before-root = Empty · Before Root Commit
 

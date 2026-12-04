@@ -24,7 +24,6 @@ use crate::app::scroll::set_scroll_line;
 use std::path::Path;
 
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Instant;
 use winc_core::diff::{Pick, StageLine};
 use winc_core::{Lines, Selection, movement};
 
@@ -39,7 +38,6 @@ use super::animation::{Clock, FOLD_ANIMATION};
 use super::git::DiffKind;
 use super::git::changes::replace_lines;
 use super::git::commit::stages_by_hunk;
-use super::lifecycle::notice::FLASH_DURATION;
 use super::{App, Focus, ScrollArea, UserEvent, sticky_limit};
 use crate::app::NoticeKind;
 use crate::keymap::Action;
@@ -161,21 +159,6 @@ impl Default for RediffState {
             pairs: channel(),
         }
     }
-}
-
-/// 差异导航到达首尾时等待再次按键的状态：第一次按键只提示，再次按键后才切换文件。
-///
-/// 再次按键时各字段均未变化且提示仍在显示才切换，否则重新提示。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct DiffCross {
-    /// 差异标签。
-    doc: DocumentId,
-    /// 方向：`true` 表示下一个文件。
-    forward: bool,
-    /// 提示时的当前段。
-    hunk: Option<usize>,
-    /// 提示时的滚动位置。
-    scroll: f64,
 }
 
 /// 差异标签中的可点击目标。
@@ -1058,7 +1041,6 @@ impl App {
         self.clamp_scroll();
         self.glide_scroll(before);
         self.place_diff_caret(hunk);
-        self.diff.cross = None;
         self.diff.pulse = self.clock(crate::app::animation::DIFF_PULSE);
         if let Some(doc) = self.editor.active_mut() {
             let scroll = doc.scroll_line;
@@ -1388,8 +1370,6 @@ pub struct DiffState {
     /// 差异切换文件后新文件的停留位置：`true` 为最后一处改动，`false` 为第一处；
     /// 不在切换文件时为 `None`。
     pub(crate) land: Option<bool>,
-    /// 差异导航到达首尾时等待再次按键的状态与提示时刻；不在等待时为 `None`。
-    pub(crate) cross: Option<(Instant, crate::app::diff::DiffCross)>,
     /// 大文件的差异在后台重新比较。
     pub(crate) rediff: RediffState,
     /// 等右侧的远端文档读好后再替换的改动：差异标签、文件路径和改动的序号。

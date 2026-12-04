@@ -1,4 +1,4 @@
-//! 差异导航跨文件的移动：到达首尾时等待再次按键，之后切换到相邻的文件。
+//! 差异导航跨文件的移动：到达首尾后直接切换到相邻的文件。
 
 use super::*;
 
@@ -62,52 +62,43 @@ impl App {
         }
     }
 
-    /// 返回下一个（`forward`）或上一个文件的文件名；没有更多文件时为 `None`。
-    pub(super) fn next_diff_file_name(&self, forward: bool) -> Option<String> {
-        if let Some((_, name, _)) = self.next_peek_file(forward) {
-            return Some(name);
+    /// 返回视口顶部所在的改动段。
+    ///
+    /// 视口第四行处或之上的最后一段就是当前段。跳转会在该段上方留出边距，代码嵌套越深固定行
+    /// 越高，边距最多 8 行，所以刚跳到的那一段可能落在第四行之下：它的跳转位置正好是当前滚动
+    /// 位置时也算当前段。焦点丢失（刷新、点击、编辑之后）时按这里判断，才能接着往下走，而不是
+    /// 把当前段再标一遍。视口里一段改动都没有时为 `None`。
+    fn hunk_at_view_top(&mut self, index: usize, scroll: f64) -> Option<usize> {
+        let scroll = scroll.max(0.0);
+        let here = scroll + 3.0;
+        let (len, from, first) = {
+            let view = self.editor.documents.get(index)?.diff.as_deref()?;
+            let from = view.hunk_at_pos(here).unwrap_or(0);
+            (view.hunks.len(), from, view.hunk_pos(from))
+        };
+        if len == 0 {
+            return None;
         }
-        if let Some((_, _, name, _)) = self.next_log_file(forward) {
-            return Some(name);
+        let mut current = None;
+        for hunk in from..len.min(from + 6) {
+            // 顶部之下的第一段即使整体落在第四行之下也仍是当前段；其后的段只有跳转位置正好
+            // 是当前滚动位置时才算同一处。
+            let pinned = hunk == from && first <= here;
+            match self.diff_hunk_scroll(index, hunk) {
+                Some(top) if pinned || top <= scroll + 0.5 => current = Some(hunk),
+                _ => break,
+            }
         }
-        let (path, _, _) = self.next_changed_file(forward)?;
-        Some(winc_editor::display_name(&path).into_owned())
+        current
     }
 
-    /// 处理导航到达首尾时的按键：第一次提示「再按一次」，提示仍在显示时第二次按键才切换文件。
+    /// 当前改动之后（`forward`）或之前没有更多改动时，切换到相邻文件。
     ///
-    /// 切换到上一个文件时停在其最后一处改动；没有更多文件时提示 `none`。差异可能正在编辑，
-    /// 因此不在一次按键中替换用户正在查看的文件。
+    /// 换文件时停在下一个文件的第一处、上一个文件的最后一处；没有更多文件时提示 `none`。
     pub(super) fn cross_diff_file(&mut self, forward: bool, none: &str) {
-        let Some(doc) = self.editor.active() else {
-            return;
-        };
-        let Some(view) = doc.diff.as_deref() else {
-            return;
-        };
-        let cross = DiffCross {
-            doc: doc.id,
-            forward,
-            hunk: view.focus.map(|(hunk, _)| hunk),
-            scroll: doc.scroll_line,
-        };
-        let armed = self.diff.cross.take();
-        if armed.is_some_and(|(at, armed)| armed == cross && at.elapsed() < FLASH_DURATION)
-            && self.enter_diff_file(forward, !forward)
-        {
-            return;
-        }
-        let Some(name) = self.next_diff_file_name(forward) else {
+        if !self.enter_diff_file(forward, !forward) {
             self.flash(none);
-            return;
-        };
-        self.diff.cross = Some((Instant::now(), cross));
-        let name = name.as_str();
-        self.flash(if forward {
-            t!("git-press-again-next-file", name = name)
-        } else {
-            t!("git-press-again-previous-file", name = name)
-        });
+        }
     }
 
     /// 当前差异标签是否可以切换文件：由日志、提交视图、储藏或提交历史打开，或为工作区文件的
@@ -124,45 +115,40 @@ impl App {
     ///
     /// 没有更多改动时按 [`App::cross_diff_file`] 切换文件。
     pub(in crate::app) fn jump_difference(&mut self, forward: bool) {
-        let Some(doc) = self.editor.active_mut() else {
+        let Some(index) = self.editor.active else {
+            return;
+        };
+        let Some(doc) = self.editor.documents.get(index) else {
             return;
         };
         let Some(view) = doc.diff.as_deref() else {
             return;
         };
-        // 判断当前所在段：刚跳转、尚未滚动时取跳转到的那一段（末尾几段无法滚到视口顶部，
-        // 不能按滚动位置判断），否则按视口第四行判断。
-        let here = doc.scroll_line.max(0.0).floor() + 3.0;
-        let target = match (view.focus, view.current_hunk(doc.scroll_line)) {
-            (Some((_, at)), Some(current)) if at == doc.scroll_line => {
-                let next = if forward {
-                    Some(current + 1)
-                } else {
-                    current.checked_sub(1)
-                };
-                next.filter(|&i| i < view.hunks.len())
-            }
-            _ => {
-                let mut hunks = 0..view.hunks.len();
-                if forward && view.focus.is_none() {
-                    // 尚无当前段时从视口顶部开始查找，不跳过靠近文件开头、已在视口内的改动。
-                    let top = doc.scroll_line.max(0.0).floor();
-                    hunks.find(|&i| view.hunk_pos(i) >= top)
-                } else if forward {
-                    hunks.find(|&i| view.hunk_pos(i) > here)
-                } else {
-                    hunks.rev().find(|&i| view.hunk_pos(i) < here)
-                }
-            }
+        let scroll = doc.scroll_line;
+        let len = view.hunks.len();
+        let identical = view.is_identical();
+        // 刚跳转、尚未被滚动或点击打断时，焦点记着的就是当前段（末尾几段无法滚到视口顶部，
+        // 只能靠焦点判断）；焦点丢失后按视口顶部反查。
+        let focused = view
+            .focus
+            .filter(|&(hunk, at)| at == scroll && hunk < len)
+            .map(|(hunk, _)| hunk);
+        let current = focused.or_else(|| self.hunk_at_view_top(index, scroll));
+        let target = match current {
+            Some(current) if forward => Some(current + 1).filter(|&hunk| hunk < len),
+            Some(current) => current.checked_sub(1),
+            // 视口里还没有改动（第一处改动在视口下方）：下一处就是第一处。
+            None if forward => (len > 0).then_some(0),
+            None => None,
         };
         match target {
-            // 跳转成功后，上一次「没有更多改动」的提示不再成立。
+            // 跳转成功，清除上一次「没有更多改动」的提示。
             Some(hunk) => {
                 self.clear_flash();
                 self.go_to_hunk(hunk);
             }
             None => {
-                let message = if view.is_identical() {
+                let message = if identical {
                     t!("git-diff-identical-sides")
                 } else if forward {
                     t!("git-change-no-next")
