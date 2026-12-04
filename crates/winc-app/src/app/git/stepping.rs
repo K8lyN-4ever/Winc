@@ -2,13 +2,27 @@
 
 use super::*;
 
+/// 提交视图里的相邻文件，以及它在文件列表中的位置。
+pub(in crate::app) struct NextFile {
+    /// 要切换过去的文件。
+    pub path: PathBuf,
+    /// 当前文件在列表中的位置。
+    pub at: usize,
+    /// 新文件在列表中的位置。
+    pub next: usize,
+    /// 列表中的文件数。
+    pub total: usize,
+    /// 当前文件不在提交视图列出的文件里，改按全部改动的顺序查找。
+    pub fallback: bool,
+}
+
 impl App {
     /// 标签 `id` 是否为工作区文件的 Git 差异。
     pub(in crate::app) fn steps_changed_files(&self, id: DocumentId) -> bool {
         self.git.diff_tabs.contains_key(&id)
     }
 
-    /// 提交视图中列出的下一个（`forward`）或上一个文件、其路径和序号（从 0 起）、文件总数。
+    /// 提交视图中列出的下一个（`forward`）或上一个文件，见 [`NextFile`]。
     ///
     /// 当前标签不是工作区文件的差异，或没有更多文件时为 `None`。从标签当前显示的文件算起：
     /// 用户直接点开的文件也是如此（见 [`App::poll_git_content`]）；文件暂时无法比较（例如
@@ -16,10 +30,7 @@ impl App {
     ///
     /// 同一文件同时有已暂存和未暂存改动时，提交视图会把它算进两个分组，直接按行取「下一个」
     /// 会取到它自己的副本，按键看起来永远停在原处；这里先按路径去重再找相邻的文件。
-    pub(in crate::app) fn next_changed_file(
-        &self,
-        forward: bool,
-    ) -> Option<(PathBuf, usize, usize)> {
+    pub(in crate::app) fn next_changed_file(&self, forward: bool) -> Option<NextFile> {
         let id = self.editor.active()?.id;
         let tab = self.git.diff_tabs.get(&id)?;
         let current = match &self.git.stepped {
@@ -27,15 +38,47 @@ impl App {
             _ => &tab.path,
         };
         let mut files = unique_paths(self.commit_files());
+        let mut fallback = false;
         if !files.iter().any(|p| same_path(p, current)) {
             // 列表折叠、过滤或该文件已不在列表里时退回全部改动，顺序按状态中的顺序。
             let entries = &self.git.status.as_ref()?.entries;
             files = unique_paths(entries.iter().map(|e| e.path.clone()).collect());
+            fallback = true;
         }
-        let at = files.iter().position(|p| same_path(p, current))?;
-        let next = if forward { at + 1 } else { at.checked_sub(1)? };
-        let path = files.get(next)?.clone();
-        Some((path, next, files.len()))
+        let total = files.len();
+        let Some(at) = files.iter().position(|p| same_path(p, current)) else {
+            self.diff_step_note(&format!(
+                "step missing forward={forward} current={} total={total} fallback={fallback}",
+                current.display()
+            ));
+            return None;
+        };
+        let next = if forward {
+            at + 1
+        } else {
+            match at.checked_sub(1) {
+                Some(next) => next,
+                None => {
+                    self.diff_step_note(&format!(
+                        "step start forward={forward} at={at} total={total} fallback={fallback}"
+                    ));
+                    return None;
+                }
+            }
+        };
+        let Some(path) = files.get(next).cloned() else {
+            self.diff_step_note(&format!(
+                "step end forward={forward} at={at} total={total} fallback={fallback}"
+            ));
+            return None;
+        };
+        Some(NextFile {
+            path,
+            at,
+            next,
+            total,
+            fallback,
+        })
     }
 
     /// 在工作区文件的差异标签中打开提交视图中列出的下一个（`forward`）或上一个文件，返回是否已打开。
@@ -46,7 +89,14 @@ impl App {
             return false;
         };
         let before = self.git.stepped.clone();
-        let Some((path, next, total)) = self.next_changed_file(forward) else {
+        let Some(NextFile {
+            path,
+            at,
+            next,
+            total,
+            fallback,
+        }) = self.next_changed_file(forward)
+        else {
             self.diff_step_note(&format!("switch none forward={forward} stepped={before:?}"));
             return false;
         };
@@ -66,7 +116,7 @@ impl App {
         self.select_commit_file(path);
         let (index, name) = (next + 1, name.as_str());
         self.diff_step_note(&format!(
-            "switch forward={forward} index={index}/{total} name={name}"
+            "switch forward={forward} at={at} index={index}/{total} name={name} fallback={fallback}"
         ));
         self.flash(if forward {
             t!("git-next-file", name = name, index = index, total = total)
@@ -98,7 +148,7 @@ fn unique_paths(paths: Vec<PathBuf>) -> Vec<PathBuf> {
 /// `git` 的状态、差异标签和记忆的位置出自同一来源，通常直接相等；Windows 上大小写或
 /// 分隔符偶尔不同，比较时忽略这些差异。只剩一边是相对路径时才按后缀收容，避免把不同
 /// 目录下的同名文件当成一个。
-fn same_path(a: &Path, b: &Path) -> bool {
+pub(super) fn same_path(a: &Path, b: &Path) -> bool {
     if a == b {
         return true;
     }

@@ -3,6 +3,7 @@
 
 use winc_editor::FolderLinks;
 
+use super::stepping::same_path;
 use super::*;
 
 /// 提交视图打开的差异比较哪两份内容。
@@ -73,6 +74,14 @@ impl DiffTab {
     pub(super) fn new(path: PathBuf, oid: Option<String>, kind: DiffKind) -> DiffTab {
         DiffTab { path, oid, kind }
     }
+}
+
+/// 原地刷新的结果是否还适用于标签 `tab`：标签可能已经切到了另一个文件。
+///
+/// 快速切换文件时，新文件的差异还在后台准备，标签登记的仍是上一个文件；这期间按旧路径
+/// 发出的刷新如果后到，会把标签拉回上一个文件，看起来像按键又跳回去了。
+fn refresh_applies(tab: &DiffTab, path: &Path, kind: DiffKind) -> bool {
+    tab.kind == kind && same_path(&tab.path, path)
 }
 
 /// 在后台准备一个文件的差异 `kind`：左侧是 `HEAD`（「更改」时是暂存区）中的版本，右侧是编辑器
@@ -439,11 +448,7 @@ impl App {
             {
                 continue;
             }
-            let tab = DiffTab {
-                path: prepared.path,
-                oid: prepared.oid,
-                kind: prepared.kind,
-            };
+            let tab = DiffTab::new(prepared.path.clone(), prepared.oid.clone(), prepared.kind);
             let view = match prepared.view {
                 Ok(view) => view,
                 // 原地更新失败（文件变为二进制、无法读取）时不提示，标签保留上一次的内容。
@@ -460,6 +465,15 @@ impl App {
             let combined = self.combined_tab().map(|tab| tab.doc);
             let index = match prepared.target {
                 Target::Refresh(id) => {
+                    // 标签已经切到另一个文件时，按旧路径取回的刷新不能覆盖它，否则会看起
+                    // 来像按键又跳回了上一个文件。
+                    let current = self.git.diff_tabs.get(&id);
+                    if current.is_none_or(|current| {
+                        !refresh_applies(current, &prepared.path, prepared.kind)
+                    }) {
+                        self.diff_step_note(&format!("refresh drop {}", prepared.path.display()));
+                        continue;
+                    }
                     // 替换内容，保留滚动位置。
                     let note = tab.path.display().to_string();
                     if let Some(index) = self.editor.replace_diff(id, &title, view) {
@@ -533,3 +547,41 @@ impl App {
 // 仅在 Unix 上编译测试：Git 的测试只在该平台上运行。
 #[cfg(all(test, unix))]
 mod tests;
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::*;
+
+    /// 刷新结果只用于原来那个文件、同一种比较：标签切走后按旧路径取回的结果不能覆盖它。
+    #[test]
+    fn a_refresh_only_applies_to_the_tab_it_was_started_for() {
+        let tab = DiffTab::new(
+            PathBuf::from(r"D:\repo\src\old.rs"),
+            Some("oid".to_owned()),
+            DiffKind::Whole,
+        );
+        assert!(refresh_applies(
+            &tab,
+            &PathBuf::from(r"D:\repo\src\old.rs"),
+            DiffKind::Whole
+        ));
+        // `git` 给出的仓库内相对路径同样指向这个文件。
+        assert!(refresh_applies(
+            &tab,
+            Path::new("src/old.rs"),
+            DiffKind::Whole
+        ));
+        // 标签已经切到另一个文件。
+        assert!(!refresh_applies(
+            &tab,
+            &PathBuf::from(r"D:\repo\src\new.rs"),
+            DiffKind::Whole
+        ));
+        // 同一个文件换成了暂存区的比较。
+        assert!(!refresh_applies(
+            &tab,
+            &PathBuf::from(r"D:\repo\src\old.rs"),
+            DiffKind::Staged
+        ));
+    }
+}
