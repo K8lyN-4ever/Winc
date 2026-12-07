@@ -317,8 +317,15 @@ fn the_three_way_view_shows_both_sides_next_to_the_file() {
     let Some((mut app, file)) = three_way_app("merge-three-way") else {
         return;
     };
+    // 冲突文件打开后自动进入三栏合并，与 GoLand 相同。
+    assert!(app.merge_panes_shown());
+    let split_w = app.layout.editor.w;
+    assert!(split_w > 0.0);
+    app.press_merge(MergeTarget::ThreePane);
+    paint(&mut app);
+    assert!(!app.merge_panes_shown());
     let editor_w = app.layout.editor.w;
-    assert!(app.git.merge.pane_rects[0].w == 0.0);
+    assert!(editor_w > split_w);
     app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
     assert!(app.merge_panes_shown());
@@ -384,13 +391,44 @@ fn the_three_way_view_shows_both_sides_next_to_the_file() {
     assert!(std::fs::read_to_string(&file).unwrap().contains("FIVE"));
 }
 
+/// 退出三栏后不再自动打开，可以从冲突卡片重新进入；切到别的文件再回来时重新自动显示。
+#[test]
+fn leaving_the_three_way_view_keeps_it_closed_until_asked_again() {
+    let Some((mut app, file)) = three_way_app("merge-three-way-dismissed") else {
+        return;
+    };
+    assert!(app.merge_panes_shown());
+    app.press_merge(MergeTarget::ThreePane);
+    paint(&mut app);
+    assert!(!app.merge_panes_shown());
+    // 之后的每一帧都不再自动打开，冲突卡片上仍有「三栏合并」。
+    paint(&mut app);
+    paint(&mut app);
+    assert!(!app.merge_panes_shown());
+    assert!(
+        app.hits
+            .merge
+            .iter()
+            .any(|(_, target)| { matches!(target, MergeTarget::ThreePane) })
+    );
+
+    // 切到普通文件再回到冲突文件，重新自动进入。
+    let other = file.parent().unwrap().join("other.txt");
+    std::fs::write(&other, "other\n").unwrap();
+    app.open_path(&other);
+    paint(&mut app);
+    assert!(!app.merge_panes_shown());
+    app.open_path(&file);
+    paint(&mut app);
+    assert!(app.merge_panes_shown());
+}
+
 #[test]
 #[ignore = "截图，手动运行"]
 fn snapshot_three_way_view() {
     let Some((mut app, _file)) = three_way_app("merge-three-way-shot") else {
         return;
     };
-    app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
     shoot(&mut app, "git-three-way");
 }
@@ -402,8 +440,9 @@ fn a_conflict_can_be_opened_for_manual_editing_and_folds_are_undone_on_exit() {
         return;
     };
     let editor_w = app.layout.editor.w;
-    app.press_merge(MergeTarget::ThreePane);
+    // 打开时已自动进入三栏合并。
     paint(&mut app);
+    assert!(app.merge_panes_shown());
     let start = app.conflicts(app.editor.active.unwrap())[0].start;
     app.press_merge(MergeTarget::EditConflict(0));
     let doc = app.editor.active().unwrap();
@@ -421,7 +460,7 @@ fn a_conflict_can_be_opened_for_manual_editing_and_folds_are_undone_on_exit() {
     app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
     assert!(!app.merge_panes_shown());
-    assert_eq!(app.layout.editor.w, editor_w);
+    assert!(app.layout.editor.w > editor_w);
     assert!(app.editor.active().unwrap().folds().is_empty());
 }
 
@@ -431,8 +470,8 @@ fn moving_the_caret_onto_a_folded_conflict_expands_it() {
     let Some((mut app, _file)) = three_way_app("merge-three-way-caret") else {
         return;
     };
-    app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
+    assert!(app.merge_panes_placed());
     let start = app.conflicts(app.editor.active.unwrap())[0].start;
     assert!(app.editor.active().unwrap().folds().is_collapsed(start));
     let doc = app.editor.active().unwrap();
@@ -452,8 +491,8 @@ fn folding_never_moves_a_selection_endpoint() {
     let Some((mut app, _file)) = three_way_app("merge-three-way-selection") else {
         return;
     };
-    app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
+    assert!(app.merge_panes_placed());
     let start = app.conflicts(app.editor.active.unwrap())[0].start;
     let inside = app.editor.active().unwrap().text().line_start(start + 1);
     app.select(inside, 0);
@@ -491,8 +530,8 @@ fn ribbon_buttons_ignore_clicks_until_the_alignment_is_current() {
     let Some((mut app, _file)) = three_way_app("merge-three-way-stale") else {
         return;
     };
-    app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
+    assert!(app.merge_panes_placed());
     let ribbon = |app: &App| {
         (app.hits.merge.iter()).any(|(_, target)| {
             matches!(
@@ -517,8 +556,8 @@ fn collapsing_a_conflict_keeps_the_caret_line_in_place() {
     let Some((mut app, _file)) = long_conflict_app("merge-three-way-anchor") else {
         return;
     };
-    app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
+    assert!(app.merge_panes_placed());
     let conflict = app.conflicts(app.editor.active.unwrap())[0].clone();
     app.press_merge(MergeTarget::EditConflict(0));
     paint(&mut app);
@@ -542,8 +581,8 @@ fn leaving_the_three_way_view_keeps_the_scrolled_line_in_place() {
     let Some((mut app, _file)) = long_conflict_app("merge-three-way-exit-view") else {
         return;
     };
-    app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
+    assert!(app.merge_panes_placed());
     let conflict = app.conflicts(app.editor.active.unwrap())[0].clone();
     let below = conflict.end + 20;
     let doc = app.editor.active_mut().unwrap();
@@ -562,8 +601,8 @@ fn jumping_reports_when_the_view_cannot_move() {
     let Some((mut app, _file)) = three_way_app("merge-three-way-limits") else {
         return;
     };
-    app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
+    assert!(app.merge_panes_placed());
     assert_eq!(app.editor.active().unwrap().scroll_line, 0.0);
     app.status.message = None;
     app.press_merge(MergeTarget::Previous);
@@ -594,6 +633,10 @@ fn hidden_change_marks_do_not_respond_in_the_three_way_view() {
             mark || ruler
         })
     };
+    // 三栏中不绘制这些标记：先退出再看单栏，然后重新进入。
+    app.press_merge(MergeTarget::ThreePane);
+    paint(&mut app);
+    assert!(!app.merge_panes_placed());
     assert!(responds(&app));
     app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
@@ -607,8 +650,8 @@ fn an_older_alignment_never_replaces_a_newer_one() {
     let Some((mut app, _file)) = three_way_app("merge-three-way-order") else {
         return;
     };
-    app.press_merge(MergeTarget::ThreePane);
     paint(&mut app);
+    assert!(app.merge_panes_placed());
     let align = || {
         let rope = ropey::Rope::from_str("x\n");
         let side = |pick| SideAlign::new(&rope, &[], "x\n", pick);

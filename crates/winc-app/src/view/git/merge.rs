@@ -3,7 +3,8 @@
 //! 当前一侧铺蓝色、对方铺绿色、共同祖先铺灰色，使用与差异视图相同的柔和色。标记行不显示原始
 //! 标记，改为绘制标题：`<<<<<<<` 行显示「当前 · HEAD」，之后是「采用当前」「采用对方」
 //! 「两者都要」「对比」，右端是冲突序号；`|||||||` 行显示「共同祖先」，`=======` 行显示
-//! 「对方 · 分支名」，`>>>>>>>` 行只绘制一道收尾的细线。
+//! 「对方 · 分支名」，`>>>>>>>` 行只绘制一道收尾的细线。三栏合并中采用一侧的按钮在两侧的连接带上，
+//! 标记行只保留标题和序号。
 
 use winc_editor::git::merge::{AlignSegment, Conflict, Pick};
 use winc_i18n::t;
@@ -100,27 +101,30 @@ pub(in crate::view) fn draw_marker(
     if line != conflict.start {
         return;
     }
-
-    // 「采用当前」「采用对方」「两者都要」「对比」按钮只显示文字，悬停时铺底色。
-    let h = (band.h - 4.0).max(12.0);
-    for action in ACTIONS {
-        let target = for_conflict(action, i);
-        let text = label(target);
-        let w = frame.measure(Font::ui(app.fonts.ui_small), text) + 12.0;
-        let rect = Rect::new(x, band.y + (band.h - h) / 2.0, w, h);
-        if app.pointer.hover == Hover::Merge(target) {
-            frame.rect_clipped(rect, RADIUS_ROW, p.hover, band);
+    // 三栏合并中采用一侧的按钮在两侧的连接带上（与 GoLand 一致），标记行只标注序号。
+    let three_way = app.merge_panes_placed();
+    if !three_way {
+        // 「采用当前」「采用对方」「两者都要」「对比」按钮只显示文字，悬停时铺底色。
+        let h = (band.h - 4.0).max(12.0);
+        for action in ACTIONS {
+            let target = for_conflict(action, i);
+            let text = label(target);
+            let w = frame.measure(Font::ui(app.fonts.ui_small), text) + 12.0;
+            let rect = Rect::new(x, band.y + (band.h - h) / 2.0, w, h);
+            if app.pointer.hover == Hover::Merge(target) {
+                frame.rect_clipped(rect, RADIUS_ROW, p.hover, band);
+            }
+            ui_text_small(frame, app, rect.x + 6.0, band, text, p.accent, band);
+            hits.push((rect.intersect(band), target));
+            x = rect.right() + 2.0;
         }
-        ui_text_small(frame, app, rect.x + 6.0, band, text, p.accent, band);
-        hits.push((rect.intersect(band), target));
-        x = rect.right() + 2.0;
     }
 
     // 右端显示冲突序号。
     let counter = format!("{} / {count}", i + 1);
     let w = frame.measure(Font::ui(app.fonts.ui_small), &counter);
     let right = band.right() - 14.0 - w;
-    if right > x + 8.0 {
+    if right > x + 8.0 || three_way {
         ui_text_small(frame, app, right, band, &counter, p.text_muted, band);
     }
 }

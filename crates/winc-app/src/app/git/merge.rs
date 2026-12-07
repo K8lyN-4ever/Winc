@@ -5,7 +5,8 @@
 //! 冲突数，提供上一处、下一处和全部采用一侧，全部解决后变为「标记为已解决」（`git add`）。
 //!
 //! 卡片上的「三栏合并」在文件两侧显示当前与对方的完整版本：中间仍是可编辑的文档，光标不在其中的冲突
-//! 折叠为一行；两侧只读并随中间滚动，连接带上有采用该侧的按钮，底部为整个文件的操作。
+//! 折叠为一行；两侧只读并随中间滚动，连接带上有采用该侧的按钮，底部为整个文件的操作。冲突文件
+//! 打开时自动进入三栏合并（与 `GoLand` 一致），从底栏退出后不再自动打开，直到切走或再次点击「三栏合并」。
 //!
 //! 命令行要求的三路合并（`winc -m`）在同一个界面中解决，见 [`external`]。
 
@@ -117,6 +118,12 @@ pub(crate) struct MergeState {
     pub ribbons: [Rect; 2],
     /// 三栏合并的底部操作栏。
     pub footer: Rect,
+    /// 正在后台读取两侧的文档，避免每一帧重复发起。
+    loading: Option<DocumentId>,
+    /// 用户主动退出三栏合并的文档；切到别的标签后清除，再次回到该标签时仍然自动显示。
+    dismissed: Option<DocumentId>,
+    /// 已经尝试自动打开三栏合并的文档，避免读取失败后反复尝试。
+    auto_tried: Option<DocumentId>,
     /// 后台读取两侧的结果。
     loaded: Option<(Sender<SidesLoaded>, Receiver<SidesLoaded>)>,
     /// 后台计算对齐的结果。
@@ -205,22 +212,31 @@ impl App {
     /// 打开或关闭当前文件的三栏合并；打开时在后台读取暂存阶段中的两侧。
     fn toggle_merge_panes(&mut self) {
         if self.merge_panes_shown() {
+            let doc = self.git.merge.panes.as_ref().map(|p| p.doc);
             self.unfold_merge_conflicts();
             self.git.merge.panes = None;
+            // 用户主动退出后不再自动打开，单栏的冲突卡片上仍可再次进入。
+            self.git.merge.dismissed = doc;
             self.relayout();
             self.clamp_scroll();
             return;
         }
+        self.git.merge.dismissed = None;
         let Some(doc) = self.editor.active() else {
             return;
         };
         let (id, path) = (doc.id, doc.path.clone());
+        if self.git.merge.loading == Some(id) {
+            return;
+        }
         if let Some(path) = path.clone().filter(|_| self.external_merge(id).is_some()) {
+            self.git.merge.loading = Some(id);
             return self.load_external_sides(id, path);
         }
         let (Some(path), Some(root)) = (path, self.git.root.clone()) else {
             return;
         };
+        self.git.merge.loading = Some(id);
         let sender = self.git.merge.loaded.get_or_insert_with(channel).0.clone();
         self.spawn_git(UserEvent::GitMergeSides, move |tool| {
             let cancel = winc_editor::format::Cancel::default();
@@ -234,6 +250,42 @@ impl App {
                 sides,
             });
         });
+    }
+
+    /// 冲突文件一打开就进入三栏合并，与 `GoLand` 打开有冲突的文件一致。
+    ///
+    /// 只对仓库中尚未合并的文件和命令行要求的三路合并生效，并且要有可解析的冲突与足够放下三栏的
+    /// 宽度。用户从底栏退出后不再自动打开；切到别的标签再回来时重新自动打开。
+    fn auto_open_merge_panes(&mut self) {
+        let Some(active) = self.editor.active().map(|d| d.id) else {
+            return;
+        };
+        if self.git.merge.dismissed.is_some_and(|doc| doc != active) {
+            self.git.merge.dismissed = None;
+        }
+        if self.git.merge.auto_tried.is_some_and(|doc| doc != active) {
+            self.git.merge.auto_tried = None;
+        }
+        if self.git.merge.panes.is_some()
+            || self.git.merge.loading.is_some()
+            || self.git.merge.dismissed == Some(active)
+            || self.git.merge.auto_tried == Some(active)
+        {
+            return;
+        }
+        let Some(index) = self.editor.active else {
+            return;
+        };
+        if self.conflicts(index).is_empty()
+            || self.layout.editor.w < PANE_MIN * 3.0 + PANE_RIBBON * 2.0
+        {
+            return;
+        }
+        if !self.active_unmerged() && !self.active_external_merge() {
+            return;
+        }
+        self.git.merge.auto_tried = Some(active);
+        self.toggle_merge_panes();
     }
 
     /// 接收后台读取的两侧、计算完成的对齐，以及命令行要求的三路合并的结果。
@@ -258,6 +310,9 @@ impl App {
             .unwrap_or_default();
         if !loaded.is_empty() {
             for sides in loaded {
+                if self.git.merge.loading == Some(sides.doc) {
+                    self.git.merge.loading = None;
+                }
                 self.open_merge_panes(sides);
             }
             self.relayout();
@@ -376,6 +431,7 @@ impl App {
     /// 只折叠选区两端都不在其中的冲突：折叠行的文字被提示条遮挡，光标停留其上时键入的文字会
     /// 修改不可见的冲突标记，因此光标进入时立即展开。不再显示两侧时展开已折叠的冲突。
     pub(crate) fn sync_merge_panes(&mut self) {
+        self.auto_open_merge_panes();
         self.drop_finished_merge_panes();
         if !self.merge_panes_placed() {
             self.unfold_merge_conflicts();
@@ -445,6 +501,8 @@ impl App {
         if !open || (active && self.git.status.is_some() && !self.active_unmerged()) {
             self.unfold_merge_conflicts();
             self.git.merge.panes = None;
+            // 同一文件之后再次冲突时重新自动进入三栏。
+            self.git.merge.auto_tried = None;
         }
     }
 
