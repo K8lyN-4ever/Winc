@@ -586,7 +586,7 @@ impl App {
     }
 
     /// 点击第 `repo` 个仓库中的第 `entry` 个文件：选中该文件并在预览标签中比较差异，不切换当前
-    /// 仓库。双击时打开文件，冲突文件的预览随即关闭。
+    /// 仓库。冲突文件直接打开进入三栏合并，双击时打开文件本身。
     /// `side` 决定比较的内容：`Some(true)` 为已暂存，`None` 为勾选式。
     fn select_other_file(&mut self, (repo, entry): (usize, usize), side: Option<bool>) {
         let read = |root: &Path, status: &Status| {
@@ -598,7 +598,8 @@ impl App {
         };
         self.focus = Focus::CommitList;
         let (x, y) = self.pointer.mouse;
-        if self.click_count(x, y) >= 2 && self.may_be_file(&path) {
+        // 冲突文件单击或双击都直接打开并进入三栏合并，不再先显示两栏差异。
+        if self.may_be_file(&path) && (conflicted || self.click_count(x, y) >= 2) {
             if conflicted {
                 self.cancel_conflict_preview(&path);
             }

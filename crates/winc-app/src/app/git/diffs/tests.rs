@@ -16,33 +16,3 @@ impl App {
         self.poll_git_content();
     }
 }
-
-impl App {
-    /// 测试用：模拟已发出的比较在打开冲突文件之后才送达。
-    pub(in crate::app) fn deliver_delayed_preview(&mut self, root: &Path, path: &Path, seq: u64) {
-        let git = self.git.tool.get().unwrap();
-        let view = prepare(
-            &git,
-            root,
-            path,
-            self.editor_snapshot(path).unwrap(),
-            None,
-            DiffKind::Whole,
-            &self.editor.folder_links(),
-        );
-        assert!(view.as_ref().is_ok_and(|view| !view.is_identical()));
-        self.git
-            .prepared
-            .0
-            .send(Prepared {
-                root: root.to_path_buf(),
-                path: path.to_path_buf(),
-                oid: None,
-                kind: DiffKind::Whole,
-                target: Target::Preview(seq),
-                view,
-            })
-            .unwrap();
-        self.poll_git_content();
-    }
-}

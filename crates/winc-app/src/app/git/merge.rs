@@ -171,6 +171,8 @@ impl App {
 
     /// 当前文件在仓库状态中是否仍标记为冲突（冲突标记已全部移除，但尚未 `git add`）；命令行要求
     /// 的三路合并在完成之前同样算作未合并。
+    ///
+    /// 按文件所在仓库读状态：打开的目录里有几个仓库时，当前仓库不一定是文件所在的那一个。
     pub(crate) fn active_unmerged(&self) -> bool {
         if self.active_external_merge() {
             return true;
@@ -178,11 +180,29 @@ impl App {
         let Some(path) = self.editor.active().and_then(|d| d.path.as_deref()) else {
             return false;
         };
-        self.git.status.as_ref().is_some_and(|s| {
+        let Some((root, _)) = self.repo_of(path) else {
+            return false;
+        };
+        self.status_in(&root, |s| {
             s.entries.iter().any(|e| {
                 e.shown() == Change::Conflicted && self.editor.document_path(&e.path) == path
             })
         })
+        .unwrap_or(false)
+    }
+
+    /// 当前文件所在仓库的状态是否已经读到；读到之后才能判断它是否仍未合并。
+    fn active_status_known(&self) -> bool {
+        if self.active_external_merge() {
+            return true;
+        }
+        let Some(path) = self.editor.active().and_then(|d| d.path.as_deref()) else {
+            return false;
+        };
+        let Some((root, _)) = self.repo_of(path) else {
+            return false;
+        };
+        self.status_in(&root, |_| ()).is_some()
     }
 
     /// 当前标签是否为命令行要求的三路合并的结果。
@@ -233,7 +253,11 @@ impl App {
             self.git.merge.loading = Some(id);
             return self.load_external_sides(id, path);
         }
-        let (Some(path), Some(root)) = (path, self.git.root.clone()) else {
+        let Some(path) = path else {
+            return;
+        };
+        // 文件可能属于另一个仓库：两侧按它所在的仓库读取。
+        let Some((root, _)) = self.repo_of(&path) else {
             return;
         };
         self.git.merge.loading = Some(id);
@@ -254,8 +278,9 @@ impl App {
 
     /// 冲突文件一打开就进入三栏合并，与 `GoLand` 打开有冲突的文件一致。
     ///
-    /// 只对仓库中尚未合并的文件和命令行要求的三路合并生效，并且要有可解析的冲突与足够放下三栏的
-    /// 宽度。用户从底栏退出后不再自动打开；切到别的标签再回来时重新自动打开。
+    /// 只对仓库中尚未合并的文件和命令行要求的三路合并生效，并且要有足够放下三栏的宽度。工作区里
+    /// 已经去掉标记、但还没有 `git add` 的文件同样进入三栏，结果一栏就是文件当前的内容。用户从
+    /// 底栏退出后不再自动打开；切到别的标签再回来时重新自动打开。
     fn auto_open_merge_panes(&mut self) {
         let Some(active) = self.editor.active().map(|d| d.id) else {
             return;
@@ -276,12 +301,18 @@ impl App {
         let Some(index) = self.editor.active else {
             return;
         };
-        if self.conflicts(index).is_empty()
-            || self.layout.editor.w < PANE_MIN * 3.0 + PANE_RIBBON * 2.0
-        {
+        let Some(doc) = self.editor.documents.get(index) else {
+            return;
+        };
+        // 已解决完标记、但还没有 `git add` 的文件仍然是未合并状态：同样进入三栏，结果一栏就是
+        // 工作区里已有的内容。
+        if !doc.shows_text() || doc.text().rope().is_none() {
             return;
         }
-        if !self.active_unmerged() && !self.active_external_merge() {
+        if self.layout.editor.w < PANE_MIN * 3.0 + PANE_RIBBON * 2.0 {
+            return;
+        }
+        if !self.active_unmerged() {
             return;
         }
         self.git.merge.auto_tried = Some(active);
@@ -498,7 +529,7 @@ impl App {
         };
         let open = self.editor.documents.iter().any(|d| d.id == doc);
         let active = self.editor.active().map(|d| d.id) == Some(doc);
-        if !open || (active && self.git.status.is_some() && !self.active_unmerged()) {
+        if !open || (active && self.active_status_known() && !self.active_unmerged()) {
             self.unfold_merge_conflicts();
             self.git.merge.panes = None;
             // 同一文件之后再次冲突时重新自动进入三栏。

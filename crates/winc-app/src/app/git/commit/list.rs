@@ -83,15 +83,20 @@ impl App {
         }
     }
 
-    /// 只选中 `path`（清掉多选），在预览标签里打开它的差异；列表滚到让它露出来。
-    pub(in crate::app::git) fn select_commit_file(&mut self, path: PathBuf) {
+    /// 只选中 `path`（清掉多选），不打开预览；列表滚到让它露出来。
+    pub(in crate::app::git) fn select_commit_only(&mut self, path: PathBuf) {
         self.git.commit.other_selected = None;
         let group = self.commit_preferred_group(&path);
         self.git.commit.cursor = group.map(|g| (path.clone(), g));
         self.git.commit.marked.clear();
         self.git.commit.anchor = Some(path.clone());
-        self.git.commit.selected = Some(path.clone());
+        self.git.commit.selected = Some(path);
         self.reveal_commit_selection();
+    }
+
+    /// 只选中 `path`（清掉多选），在预览标签里打开它的差异；列表滚到让它露出来。
+    pub(in crate::app::git) fn select_commit_file(&mut self, path: PathBuf) {
+        self.select_commit_only(path.clone());
         self.git_preview_changes(&path);
     }
 

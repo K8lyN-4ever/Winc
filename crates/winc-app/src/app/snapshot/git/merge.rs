@@ -423,6 +423,43 @@ fn leaving_the_three_way_view_keeps_it_closed_until_asked_again() {
     assert!(app.merge_panes_shown());
 }
 
+/// 工作区里已经去掉冲突标记、但还没有 `git add` 的文件仍然是未合并状态：打开时照样进入三栏，
+/// 结果一栏就是文件已有的内容。
+#[test]
+fn an_unmerged_file_without_markers_still_opens_the_three_way_view() {
+    let Some((mut app, file)) = three_way_app("merge-three-way-no-markers") else {
+        return;
+    };
+    // 保留两者，去掉所有标记；文件仍是未合并状态（尚未 `git add`）。
+    let count = app.conflicts(app.editor.active.unwrap()).len();
+    for i in 0..count {
+        app.press_merge(MergeTarget::Pick(i, Pick::Both));
+    }
+    assert!(app.conflicts(app.editor.active.unwrap()).is_empty());
+
+    // 退出三栏后切到别的文件再回来，重新自动进入。
+    app.press_merge(MergeTarget::ThreePane);
+    paint(&mut app);
+    assert!(!app.merge_panes_shown());
+    let other = file.parent().unwrap().join("other.txt");
+    std::fs::write(&other, "other\n").unwrap();
+    app.open_path(&other);
+    paint(&mut app);
+    app.open_path(&file);
+    paint(&mut app);
+    assert!(app.merge_panes_shown());
+    let panes = app.git.merge.panes.as_ref().unwrap();
+    assert_eq!(
+        panes.sides[0].text.to_string(),
+        "one\nTWO main\nthree\nfour\nfive\n"
+    );
+    assert_eq!(
+        panes.sides[1].text.to_string(),
+        "one\nTWO side\nthree\nfour\nFIVE\n"
+    );
+    let _ = std::fs::remove_dir_all(file.parent().unwrap());
+}
+
 #[test]
 #[ignore = "截图，手动运行"]
 fn snapshot_three_way_view() {
@@ -713,7 +750,7 @@ fn a_stopped_rebase_shows_its_progress_and_can_skip_the_commit() {
 }
 
 #[test]
-fn conflict_double_click_removes_only_the_preview_it_opened() {
+fn conflict_click_opens_the_file_instead_of_a_preview() {
     let dir = search_folder("git-conflict-double-click");
     if !conflicted_repo(&dir) {
         return;
@@ -733,38 +770,28 @@ fn conflict_double_click_removes_only_the_preview_it_opened() {
         .iter()
         .position(|entry| entry.path == path)
         .unwrap();
-    for existing in [false, true] {
-        let separate = existing.then(|| {
-            app.fetch_changes(&path, Target::Open);
-            app.editor.active().unwrap().id
-        });
-        paint(&mut app);
-        let (rect, _) = app
-            .hits
-            .commit
-            .iter()
-            .find(|(_, target)| *target == CommitTarget::File(index))
-            .unwrap();
-        let at = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
-        app.pointer.last_click = None;
-        click(&mut app, at);
-        let preview = app.editor.active().unwrap();
-        assert!(preview.diff.is_some());
-        let preview = preview.id;
-        app.pointer.last_click.as_mut().unwrap().at = std::time::Instant::now();
-        click(&mut app, at);
-        assert_eq!(
-            app.editor.active().unwrap().path.as_deref(),
-            Some(path.as_path())
-        );
-        assert_eq!(app.conflicts(app.editor.active.unwrap()).len(), 1);
-        assert_eq!(app.editor.document(preview).is_some(), existing);
-        assert_eq!(separate, existing.then_some(preview));
-    }
+    paint(&mut app);
+    let (rect, _) = app
+        .hits
+        .commit
+        .iter()
+        .find(|(_, target)| *target == CommitTarget::File(index))
+        .unwrap();
+    let at = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+    // 单击冲突文件直接打开文件本身，不再先开两栏差异预览；打开后进入三栏合并。
+    app.pointer.last_click = None;
+    click(&mut app, at);
+    let doc = app.editor.active().unwrap();
+    assert_eq!(doc.path.as_deref(), Some(path.as_path()));
+    assert!(doc.diff.is_none());
+    assert_eq!(app.conflicts(app.editor.active.unwrap()).len(), 1);
+    paint(&mut app);
+    assert!(app.merge_panes_shown());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn other_repository_conflict_double_click_discards_a_late_diff() {
+fn other_repository_conflict_click_opens_the_file() {
     let dir = search_folder("git-other-conflict-double-click");
     if !conflicted_repo(&dir) {
         return;
@@ -789,21 +816,13 @@ fn other_repository_conflict_double_click_discards_a_late_diff() {
         .flatten()
         .unwrap();
     let target = CommitTarget::OtherFile(0, index);
-    app.press_commit(target);
-    assert!(app.editor.active().unwrap().diff.is_some());
-    let seq = app.git.preview_seq;
-    app.close_tab(app.editor.active.unwrap());
-    app.pointer.last_click.as_mut().unwrap().at = std::time::Instant::now();
+    // 单击其他仓库里的冲突文件也直接打开文件本身，不再先开两栏差异预览。
     app.press_commit(target);
     let doc = app.editor.active().unwrap();
     assert_eq!(doc.path.as_deref(), Some(path.as_path()));
-    let id = doc.id;
+    assert!(doc.diff.is_none());
     assert_eq!(app.conflicts(app.editor.active.unwrap()).len(), 1);
-    let tabs = app.editor.documents.len();
-
-    app.deliver_delayed_preview(&root, &path, seq);
-    assert_eq!(app.editor.active().unwrap().id, id);
-    assert_eq!(app.editor.documents.len(), tabs);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 命令行要求的三路合并（`winc -m`）：结果文件打开后写入带冲突标记的合并结果，不需要仓库；

@@ -240,13 +240,15 @@ impl App {
                     self.request_redraw();
                     return;
                 }
-                // 双击打开文件本身，单击选中并预览差异。同一个文件在两组各有一行时，记下点的是
-                // 哪一行：预览按它所在的组比较，之后用键盘也从这一行移动。
+                // 冲突文件单击或双击都直接打开并进入三栏合并，与 `GoLand` 一样；不再先显示两栏
+                // 差异。开着「合并差异视图」时保持原来的滚动行为，双击才打开。
                 let preview = conflicted && self.config.git_combined_diff != Some(true);
-                if self.click_count(x, y) >= 2 && self.may_be_file(&path) {
+                if self.may_be_file(&path) && (preview || self.click_count(x, y) >= 2) {
                     if preview {
                         self.cancel_conflict_preview(&path);
                     }
+                    self.set_commit_cursor(&path, row);
+                    self.select_commit_only(path.clone());
                     self.open_path(&path);
                     self.focus = Focus::Editor;
                 } else {
